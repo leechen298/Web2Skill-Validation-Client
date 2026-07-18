@@ -7,9 +7,11 @@
 依次阅读：
 
 1. `docs/README.zh-CN.md`
-2. `docs/architecture.zh-CN.md`
-3. `docs/validation-protocol.zh-CN.md`
-4. `docs/codex-computer-use-guide.zh-CN.md`
+2. `docs/web2skill-validation-handoff.zh-CN.md`
+3. `docs/architecture.zh-CN.md`
+4. `docs/validation-protocol.zh-CN.md`
+5. `docs/mcp-skill-capability-model.zh-CN.md`
+6. `docs/codex-computer-use-guide.zh-CN.md`
 
 ## 不可突破的边界
 
@@ -21,7 +23,10 @@
 - 对外报告使用严格白名单 Schema；不得包含自由文本、路径、代码片段、页面文案或业务含义。
 - 没有真实运行的检查不得写成通过；Codex 不可用时评估必须显式失败，不得伪造模型评分。
 - 浏览器操作优先使用可访问性元素，每次动作后重新读取页面状态；登录、上传、提交等动作按操作时风险单独确认。
-- 任何测试页面的控件、筛选语义、联动行为或 HTTP 请求链变更，必须在同一回合同步更新 API/E2E、受影响的 `validation/private` case/operation/Skill，以及 `docs/codex-computer-use-guide.zh-CN.md`；不影响某项时要留下可核验的理由。
+- 任何测试页面的控件、筛选语义、联动行为或 HTTP 请求链变更，必须在同一回合同步更新 API/E2E、受影响的 `validation/private` case/capability bundle/Function/MCP/Skill/Workflow，以及 `docs/codex-computer-use-guide.zh-CN.md`；不影响某项时要留下可核验的理由。
+- 默认模型是“一个 Case 一个 MCP Server、多个可独立组合的 Tool、每 Tool 一个具名 Function、一个中文指导型 Skill”；只有硬安全或副作用子图才增加由运行时证明的 `workflow.json`。禁止退回“一个页面一个大 Tool”。
+- 最终 MCP Tool 的输入、输出、请求行为、副作用、错误或 Skill 使用方式发生变化时，必须同步更新私有 `validation/private/EXPECTED.zh-CN.md`；机器门禁通过不能替代该文件要求的人工可读结论。
+- 每条私有 Case 必须同时维护中文 `MCP.zh-CN.md` 和中文 `SKILL.md`；工具契约变化时两者与 Function 向量必须在同一回合同步，禁止退化为只有源码或英文摘要。
 
 ## 开发门禁
 

@@ -16,7 +16,9 @@ body { margin: 0; min-width: 1080px; background: #f4f7fb; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 30px; padding: 4px 2px 22px; border-bottom: 1px solid #e8eef4; }
 .page-heading h1 { margin: 10px 0 6px; color: #102a43; font-size: 28px; line-height: 1.2; }
 .page-heading p, .section-heading p { margin: 0; color: #627d98; }
-.heading-steps { width: 480px; }
+.heading-steps { width: min(720px, 62vw); }
+.linkage-alert { margin-top: 8px; }
+.linkage-steps { margin-top: 14px; }
 .heading-stat { display: grid; grid-template-columns: auto auto auto; align-items: baseline; gap: 7px; padding: 14px 18px; border-radius: 12px; background: #f0fdfa; color: #486581; }
 .heading-stat strong { color: #0f766e; font-size: 30px; }
 .business-section { margin-top: 22px; padding: 22px; border: 1px solid #e5edf4; border-radius: 14px; background: #fff; }
@@ -49,5 +51,5 @@ body { margin: 0; min-width: 1080px; background: #f4f7fb; }
 @media (max-width: 1250px) {
   .control-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .quick-filter-grid, .overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .heading-steps { width: 400px; }
+  .heading-steps { width: min(560px, 58vw); }
 }

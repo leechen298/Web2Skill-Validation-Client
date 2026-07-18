@@ -6,13 +6,15 @@ import { createApp } from "../../apps/server/src/app.js";
 import { internalControlCoverage } from "../../apps/server/src/catalog.js";
 import { querySuppliers } from "../../apps/server/src/suppliers.js";
 import { baseApplicationControls } from "../../apps/web/src/base-application.js";
-import { purchaseTypesForScenario, serviceProvinceOptions } from "../../apps/web/src/config.js";
+import { scenarioOptions, serviceProvinceOptions } from "../../apps/web/src/config.js";
 import {
   ConditionalMetadataResponseSchema,
+  DepartmentOptionsResponseSchema,
   InternalCoverageSchema,
   PageMetadataResponseSchema,
   ProcurementCreateResponseSchema,
   ProcurementValidationResponseSchema,
+  PurchaseTypeOptionsResponseSchema,
   ServiceCityResponseSchema,
   SupplierDetailResponseSchema,
   SupplierListResponseSchema,
@@ -29,6 +31,11 @@ const application: ProcurementRequest = {
   requesterName: "测试申请人",
   departmentCode: "DPT-101",
   estimatedAmount: 250000,
+  selectionContext: {
+    purchaseTypeOptionSetId: "ptset_routine_202607",
+    departmentOptionSetId: "deptset_routine_goods_202607",
+    policyRequestId: "pol_form_routine_goods_DPT-101_202607"
+  },
   sections: {
     baseApplication: {
       suggestedSupplier: "上海办公设备伙伴01",
@@ -102,17 +109,39 @@ describe("procurement workbench API", () => {
     expect(baseApplicationControls.map((control) => control.family)).toEqual(controlFamilies);
     expect(internalControlCoverage.views.find((view) => view.view === "table")?.configurationScopes).toEqual(["bootstrap", "onDemand"]);
     expect(internalControlCoverage.views.find((view) => view.view === "form")?.configurationScopes).toEqual(["local", "bootstrap", "onDemand"]);
-    expect(internalControlCoverage.tableInteractions.localOptions).toEqual(["procurementScenario", "purchaseTypeByScenario", "serviceProvince"]);
-    expect(internalControlCoverage.tableInteractions.onDemandOptions).toEqual(["serviceCityByProvince", "procurementPolicy"]);
+    expect(internalControlCoverage.tableInteractions.localOptions).toEqual(["procurementScenario", "serviceProvince"]);
+    expect(internalControlCoverage.tableInteractions.onDemandOptions).toEqual(["purchaseTypeByScenario", "serviceCityByProvince", "procurementPolicy"]);
+    expect(internalControlCoverage.formInteractions.onDemandOptions).toEqual(["purchaseTypeByScenario", "departmentByScenarioAndType", "procurementPolicy"]);
     await request(app).get("/api/coverage").expect(404, { error: { code: "NOT_FOUND" } });
   });
 
-  test("keeps fixed and locally-linked options in frontend JavaScript", () => {
+  test("keeps only independent options in frontend JavaScript", () => {
+    expect(scenarioOptions.map((option) => option.value)).toEqual(["routine", "urgent", "innovation"]);
     expect(serviceProvinceOptions.map((option) => option.value)).toEqual(["shanghai", "jiangsu", "guangdong", "zhejiang"]);
-    expect(purchaseTypesForScenario("routine").map((option) => option.value)).toEqual(["goods", "services", "framework"]);
-    expect(purchaseTypesForScenario("urgent").map((option) => option.value)).toEqual(["goods", "services"]);
-    expect(purchaseTypesForScenario("innovation").map((option) => option.value)).toEqual(["services", "framework"]);
-    expect(purchaseTypesForScenario()).toEqual([]);
+  });
+
+  test("loads dependent purchase types and departments through causal option APIs", async () => {
+    const purchaseTypes = await request(app)
+      .get("/api/procurement/options/purchase-types?scenario=routine")
+      .expect(200);
+    const parsedPurchaseTypes = PurchaseTypeOptionsResponseSchema.parse(purchaseTypes.body);
+    expect(parsedPurchaseTypes.optionSetId).toBe("ptset_routine_202607");
+    expect(parsedPurchaseTypes.options.map((option) => option.value)).toEqual(["goods", "services", "framework"]);
+
+    const departments = await request(app)
+      .get("/api/procurement/options/departments?scenario=routine&purchaseType=goods&purchaseTypeOptionSetId=ptset_routine_202607")
+      .expect(200);
+    const parsedDepartments = DepartmentOptionsResponseSchema.parse(departments.body);
+    expect(parsedDepartments.optionSetId).toBe("deptset_routine_goods_202607");
+    expect(parsedDepartments.options.map((option) => option.value)).toEqual(["DPT-101", "DPT-102"]);
+
+    await request(app)
+      .get("/api/procurement/options/departments?scenario=routine&purchaseType=goods&purchaseTypeOptionSetId=ptset_urgent_202607")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
+
+    await request(app)
+      .get("/api/procurement/options/departments?scenario=urgent&purchaseType=framework&purchaseTypeOptionSetId=ptset_urgent_202607")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
   });
 
   test("returns business context and policies without origin-answer fields", async () => {
@@ -122,20 +151,27 @@ describe("procurement workbench API", () => {
     expect(parsedContext.profile.map((control) => control.family)).toEqual(controlFamilies);
 
     const policies = await request(app)
-      .get("/api/procurement/policies?scenario=routine&purchaseType=goods")
+      .get("/api/procurement/policies?view=table&scenario=routine&purchaseType=goods&purchaseTypeOptionSetId=ptset_routine_202607")
       .expect(200);
     const parsedPolicies = ConditionalMetadataResponseSchema.parse(policies.body);
     expect(parsedPolicies.policies).toHaveLength(18);
     expect(parsedPolicies.policies.map((control) => control.family)).toEqual(controlFamilies);
 
     const servicePolicies = await request(app)
-      .get("/api/procurement/policies?scenario=routine&purchaseType=services")
+      .get("/api/procurement/policies?view=table&scenario=routine&purchaseType=services&purchaseTypeOptionSetId=ptset_routine_202607")
       .expect(200);
     const goodsCategories = parsedPolicies.policies.find((control) => control.family === "Select")?.options?.map((option) => option.value);
     const serviceCategories = ConditionalMetadataResponseSchema.parse(servicePolicies.body).policies
       .find((control) => control.family === "Select")?.options?.map((option) => option.value);
     expect(goodsCategories).toEqual(["office-equipment", "production-material"]);
     expect(serviceCategories).toEqual(["professional-services"]);
+
+    await request(app)
+      .get("/api/procurement/policies?view=form&scenario=routine&purchaseType=goods&purchaseTypeOptionSetId=ptset_routine_202607")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
+    await request(app)
+      .get("/api/procurement/policies?view=form&scenario=routine&purchaseType=goods&purchaseTypeOptionSetId=ptset_routine_202607&departmentCode=DPT-101&departmentOptionSetId=deptset_urgent_goods_202607")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
 
     for (const body of [context.body, policies.body]) {
       const serialized = JSON.stringify(body);
@@ -148,6 +184,7 @@ describe("procurement workbench API", () => {
       .get("/api/service-locations/cities?province=shanghai")
       .expect(200);
     const parsed = ServiceCityResponseSchema.parse(response.body);
+    expect(parsed.optionSetId).toBe("cityset_shanghai_202607");
     expect(parsed.cities.map((city) => city.value)).toEqual([
       "shanghai-pudong",
       "shanghai-minhang",
@@ -163,7 +200,7 @@ describe("procurement workbench API", () => {
     expect(SupplierListResponseSchema.parse(unfiltered.body).total).toBe(48);
 
     const filtered = await request(app)
-      .get("/api/suppliers?scenario=routine&purchaseType=goods&serviceProvince=shanghai&serviceCity=shanghai-pudong&page=1&pageSize=10")
+      .get("/api/suppliers?scenario=routine&purchaseType=goods&serviceProvince=shanghai&serviceCity=shanghai-pudong&purchaseTypeOptionSetId=ptset_routine_202607&serviceCityOptionSetId=cityset_shanghai_202607&policyRequestId=pol_table_routine_goods_catalog_202607&page=1&pageSize=10")
       .expect(200);
     const parsedFiltered = SupplierListResponseSchema.parse(filtered.body);
     expect(parsedFiltered.total).toBe(2);
@@ -173,6 +210,19 @@ describe("procurement workbench API", () => {
       supplier.region === "上海" &&
       supplier.serviceCity === "浦东新区"
     ))).toBe(true);
+
+    await request(app)
+      .get("/api/suppliers?scenario=routine&purchaseType=goods&page=1&pageSize=10")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
+    await request(app)
+      .get("/api/suppliers?purchaseType=goods&page=1&pageSize=10")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
+    await request(app)
+      .get("/api/suppliers?serviceProvince=shanghai&serviceCity=shanghai-pudong&serviceCityOptionSetId=cityset_jiangsu_202607&page=1&pageSize=10")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
+    await request(app)
+      .get("/api/suppliers?serviceProvince=shanghai&serviceCity=jiangsu-nanjing&serviceCityOptionSetId=cityset_shanghai_202607&page=1&pageSize=10")
+      .expect(400, { error: { code: "INVALID_REQUEST" } });
 
     const list = await request(app)
       .get("/api/suppliers?page=2&pageSize=5&sortBy=qualityScore&sortOrder=descend")
@@ -203,20 +253,58 @@ describe("procurement workbench API", () => {
   });
 
   test("validates and creates a deterministic procurement request", async () => {
+    const invalidSelectionContext = structuredClone(application);
+    invalidSelectionContext.selectionContext.purchaseTypeOptionSetId = "ptset_urgent_202607";
+    await request(app)
+      .post("/api/procurement-requests/validate")
+      .send(invalidSelectionContext)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+    const invalidDepartmentContext = structuredClone(application);
+    invalidDepartmentContext.selectionContext.departmentOptionSetId = "deptset_urgent_goods_202607";
+    await request(app)
+      .post("/api/procurement-requests/validate")
+      .send(invalidDepartmentContext)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+    const invalidPolicyContext = structuredClone(application);
+    invalidPolicyContext.selectionContext.policyRequestId = "pol_form_urgent_goods_DPT-101_202607";
+    await request(app)
+      .post("/api/procurement-requests/validate")
+      .send(invalidPolicyContext)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+
     const validation = await request(app)
       .post("/api/procurement-requests/validate")
       .send(application)
       .expect(200);
     expect(ProcurementValidationResponseSchema.parse(validation.body).valid).toBe(true);
 
+    await request(app)
+      .post("/api/procurement-requests")
+      .send(application)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+    await request(app)
+      .post("/api/procurement-requests")
+      .set("X-Validation-Check-Id", "chk_0000000000000000")
+      .send(application)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+    const changedAfterValidation = structuredClone(application);
+    changedAfterValidation.requestTitle = "检查后变更的采购申请";
+    await request(app)
+      .post("/api/procurement-requests")
+      .set("X-Validation-Check-Id", validation.body.checkId)
+      .send(changedAfterValidation)
+      .expect(422, { error: { code: "VALIDATION_FAILED" } });
+
     const created = await request(app)
       .post("/api/procurement-requests")
+      .set("X-Validation-Check-Id", validation.body.checkId)
       .send(application)
       .expect(201);
     expect(ProcurementCreateResponseSchema.parse(created.body).status).toBe("CREATED");
 
     await request(app)
       .post("/api/procurement-requests")
+      .set("X-Validation-Check-Id", validation.body.checkId)
       .send(application)
       .expect(409, { error: { code: "CONFLICT" } });
   });
@@ -240,5 +328,18 @@ describe("procurement workbench API", () => {
     const response = await request(app).get("/api/workbench/context?view=unknown").expect(400);
     expect(response.body).toEqual({ error: { code: "INVALID_REQUEST" } });
     expect(JSON.stringify(response.body)).not.toMatch(/message|stack|path/i);
+  });
+
+  test("never maps repository or Vite filesystem paths to public content", async () => {
+    for (const path of [
+      "/@fs/Users/example/validation/private/catalog.json",
+      "/validation/private/catalog.json",
+      "/packages/evaluator/src/local-evaluator.ts",
+      "/apps/server/src/suppliers.ts",
+      "/src/main.ts",
+      "/.git/config",
+    ]) {
+      await request(app).get(path).expect(404, { error: { code: "NOT_FOUND" } });
+    }
   });
 });

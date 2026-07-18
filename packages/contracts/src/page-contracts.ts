@@ -82,10 +82,53 @@ export const ConditionalMetadataQuerySchema = z.strictObject({
 });
 
 export const ConditionalMetadataResponseSchema = z.strictObject({
-  requestId: z.string().regex(/^pol_(routine|urgent|innovation)_(goods|services|framework)_202607$/),
+  requestId: z.string().regex(/^pol_(table|form)_(routine|urgent|innovation)_(goods|services|framework)_(catalog|DPT-\d{3})_202607$/),
+  view: PageViewSchema,
   scenario: ScenarioSchema,
   purchaseType: PurchaseTypeSchema,
   policies: z.array(ControlMetadataSchema).length(controlFamilies.length)
+});
+
+export const ProcurementPolicyQuerySchema = z.strictObject({
+  view: PageViewSchema,
+  scenario: ScenarioSchema,
+  purchaseType: PurchaseTypeSchema,
+  purchaseTypeOptionSetId: z.string().regex(/^ptset_(routine|urgent|innovation)_202607$/),
+  departmentCode: z.string().regex(/^DPT-\d{3}$/).optional(),
+  departmentOptionSetId: z.string().regex(/^deptset_(routine|urgent|innovation)_(goods|services|framework)_202607$/).optional()
+}).superRefine((query, context) => {
+  const hasDepartment = query.departmentCode !== undefined && query.departmentOptionSetId !== undefined;
+  if (query.view === "form" && !hasDepartment) {
+    context.addIssue({ code: "custom", message: "form policy requires department selection" });
+  }
+  if (query.view === "table" && (query.departmentCode !== undefined || query.departmentOptionSetId !== undefined)) {
+    context.addIssue({ code: "custom", message: "table policy cannot include department selection" });
+  }
+});
+
+export const PurchaseTypeOptionsQuerySchema = z.strictObject({
+  scenario: ScenarioSchema
+});
+
+export const PurchaseTypeOptionsResponseSchema = z.strictObject({
+  requestId: z.string().regex(/^opt_purchase_types_(routine|urgent|innovation)_202607$/),
+  optionSetId: z.string().regex(/^ptset_(routine|urgent|innovation)_202607$/),
+  scenario: ScenarioSchema,
+  options: z.array(MetadataOptionSchema).min(1).max(10)
+});
+
+export const DepartmentOptionsQuerySchema = z.strictObject({
+  scenario: ScenarioSchema,
+  purchaseType: PurchaseTypeSchema,
+  purchaseTypeOptionSetId: z.string().regex(/^ptset_(routine|urgent|innovation)_202607$/)
+});
+
+export const DepartmentOptionsResponseSchema = z.strictObject({
+  requestId: z.string().regex(/^opt_departments_(routine|urgent|innovation)_(goods|services|framework)_202607$/),
+  optionSetId: z.string().regex(/^deptset_(routine|urgent|innovation)_(goods|services|framework)_202607$/),
+  scenario: ScenarioSchema,
+  purchaseType: PurchaseTypeSchema,
+  options: z.array(MetadataOptionSchema).min(1).max(20)
 });
 
 export const ServiceCityQuerySchema = z.strictObject({
@@ -94,6 +137,7 @@ export const ServiceCityQuerySchema = z.strictObject({
 
 export const ServiceCityResponseSchema = z.strictObject({
   requestId: z.string().regex(/^loc_(shanghai|jiangsu|guangdong|zhejiang)_202607$/),
+  optionSetId: z.string().regex(/^cityset_(shanghai|jiangsu|guangdong|zhejiang)_202607$/),
   province: ServiceProvinceSchema,
   cities: z.array(MetadataOptionSchema).min(1).max(20)
 });
@@ -161,6 +205,9 @@ export const SupplierQuerySchema = z.strictObject({
   purchaseType: z.preprocess(firstString, PurchaseTypeSchema.optional()),
   serviceProvince: z.preprocess(firstString, ServiceProvinceSchema.optional()),
   serviceCity: z.preprocess(firstString, ServiceCitySchema.optional()),
+  purchaseTypeOptionSetId: z.preprocess(firstString, z.string().regex(/^ptset_(routine|urgent|innovation)_202607$/).optional()),
+  serviceCityOptionSetId: z.preprocess(firstString, z.string().regex(/^cityset_(shanghai|jiangsu|guangdong|zhejiang)_202607$/).optional()),
+  policyRequestId: z.preprocess(firstString, z.string().regex(/^pol_table_(routine|urgent|innovation)_(goods|services|framework)_catalog_202607$/).optional()),
   page: OptionalQueryNumberSchema(z.number().int().min(1).max(1000)).default(1),
   pageSize: OptionalQueryNumberSchema(z.number().int().min(1).max(50)).default(10),
   sortBy: z.preprocess(firstString, z.enum(["registeredAt", "qualityScore", "annualCapacity", "leadTimeDays"]).optional()).default("registeredAt"),
@@ -294,6 +341,11 @@ export const ProcurementRequestSchema = z.strictObject({
   requesterName: z.string().trim().min(2).max(40),
   departmentCode: z.string().regex(/^DPT-\d{3}$/),
   estimatedAmount: z.number().positive().max(100_000_000),
+  selectionContext: z.strictObject({
+    purchaseTypeOptionSetId: z.string().regex(/^ptset_(routine|urgent|innovation)_202607$/),
+    departmentOptionSetId: z.string().regex(/^deptset_(routine|urgent|innovation)_(goods|services|framework)_202607$/),
+    policyRequestId: z.string().regex(/^pol_form_(routine|urgent|innovation)_(goods|services|framework)_DPT-\d{3}_202607$/)
+  }),
   sections: z.strictObject({
     baseApplication: BaseApplicationSchema,
     organizationProfile: OrganizationProfileSchema,
@@ -345,11 +397,19 @@ export const InternalCoverageSchema = z.strictObject({
   tableInteractions: z.strictObject({
     localOptions: z.tuple([
       z.literal("procurementScenario"),
-      z.literal("purchaseTypeByScenario"),
       z.literal("serviceProvince")
     ]),
     onDemandOptions: z.tuple([
+      z.literal("purchaseTypeByScenario"),
       z.literal("serviceCityByProvince"),
+      z.literal("procurementPolicy")
+    ])
+  }),
+  formInteractions: z.strictObject({
+    localOptions: z.tuple([z.literal("procurementScenario")]),
+    onDemandOptions: z.tuple([
+      z.literal("purchaseTypeByScenario"),
+      z.literal("departmentByScenarioAndType"),
       z.literal("procurementPolicy")
     ])
   })
@@ -357,6 +417,7 @@ export const InternalCoverageSchema = z.strictObject({
 
 export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
 export type ConditionalMetadataQuery = z.infer<typeof ConditionalMetadataQuerySchema>;
+export type DepartmentOptionsQuery = z.infer<typeof DepartmentOptionsQuerySchema>;
 export type ControlFamily = z.infer<typeof ControlFamilySchema>;
 export type ControlMetadata = z.infer<typeof ControlMetadataSchema>;
 export type BaseApplication = z.infer<typeof BaseApplicationSchema>;
@@ -364,6 +425,7 @@ export type OrganizationProfile = z.infer<typeof OrganizationProfileSchema>;
 export type ScenarioRequirements = z.infer<typeof ScenarioRequirementsSchema>;
 export type PageView = z.infer<typeof PageViewSchema>;
 export type ProcurementRequest = z.infer<typeof ProcurementRequestSchema>;
+export type PurchaseTypeOptionsQuery = z.infer<typeof PurchaseTypeOptionsQuerySchema>;
 export type ServiceProvince = z.infer<typeof ServiceProvinceSchema>;
 export type ServiceCity = z.infer<typeof ServiceCitySchema>;
 export type SupplierDetail = z.infer<typeof SupplierDetailSchema>;

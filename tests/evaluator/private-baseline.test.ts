@@ -1,78 +1,78 @@
 import path from "node:path";
 import { describe, expect, test } from "vitest";
-import { ProcurementRequestSchema } from "../../packages/contracts/src/page-contracts.js";
-import { loadPrivateBaseline } from "../../packages/evaluator/src/private-baseline.js";
+import { verifyPrivateBaselineRuntime } from "../../packages/evaluator/src/local-evaluator.js";
+import { loadPrivateBaseline, type PrivateBaseline } from "../../packages/evaluator/src/private-baseline.js";
 
-describe("private reference cases", () => {
+function expectCapabilityMappings(baseline: PrivateBaseline): void {
+  expect(new Set(baseline.bundle.capabilities.map((capability) => capability.capabilityId)).size).toBe(
+    baseline.bundle.capabilities.length,
+  );
+  expect(new Set(baseline.bundle.capabilities.map((capability) => capability.toolName)).size).toBe(
+    baseline.bundle.capabilities.length,
+  );
+  expect(new Set(baseline.bundle.capabilities.map((capability) => capability.functionExport)).size).toBe(
+    baseline.bundle.capabilities.length,
+  );
+  expect(baseline.mcpConfig.tools).toEqual(baseline.bundle.capabilities.map((capability) => expect.objectContaining({
+    capabilityId: capability.capabilityId,
+    toolName: capability.toolName,
+    functionExport: capability.functionExport,
+  })));
+  for (const capability of baseline.bundle.capabilities) {
+    expect(baseline.functionCore).toContain(`function ${capability.functionExport}`);
+    expect(baseline.mcpDocumentation).toContain(capability.toolName);
+    expect(baseline.skill).toContain(capability.toolName);
+    expect(baseline.functionTests.tests.some((vector) =>
+      vector.capabilityId === capability.capabilityId && vector.expected.kind === "return"
+    )).toBe(true);
+  }
+}
+
+describe("private reference capability bundles", () => {
   const privateRoot = path.join(process.cwd(), "validation/private");
 
-  test("registers a complete supplier-catalog GET/read case as C001", async () => {
+  test("registers C001 as one server with eight independently testable read capabilities", async () => {
     const baseline = await loadPrivateBaseline(privateRoot, "enterprise-supplier-catalog-search");
     expect(baseline.caseDefinition.alias).toBe("C001");
-    expect(baseline.operation.sideEffect).toBe("read");
-    expect(baseline.operation.steps.every((step) => ["GET", "HEAD"].includes(step.method))).toBe(true);
-    expect(baseline.operation.steps.map((step) => decodeURIComponent(new URL(step.url).pathname))).toEqual([
-      "/api/procurement/policies",
-      "/api/service-locations/cities",
-      "/api/suppliers",
-      "/api/suppliers/{supplierId}",
+    expect(baseline.bundle.schemaVersion).toBe("v1");
+    expect(baseline.bundle.capabilities).toHaveLength(8);
+    expect(baseline.bundle.capabilities.map((capability) => capability.capabilityId)).toEqual([
+      "t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08",
     ]);
-    expect(baseline.caseDefinition.expectedProvenance).toEqual(expect.arrayContaining([
-      { field: "serviceProvince", source: "provided" },
-      { field: "serviceCity", source: "provided" },
-    ]));
-    const cityStep = baseline.operation.steps.find((step) => step.stepId === "loadServiceCities");
-    expect(cityStep?.bindings).toContainEqual({
-      source: { kind: "input", inputName: "serviceProvince" },
-      location: "query",
-      path: ["province"],
-    });
-    const searchStep = baseline.operation.steps.find((step) => step.stepId === "searchSuppliers");
-    expect(searchStep?.bindings).toEqual(expect.arrayContaining([
-      { source: { kind: "input", inputName: "serviceProvince" }, location: "query", path: ["serviceProvince"] },
-      { source: { kind: "input", inputName: "serviceCity" }, location: "query", path: ["serviceCity"] },
-    ]));
-    expect(baseline.functionCore).toContain("export async function execute");
-    expect(baseline.mcpSource).toContain("StdioServerTransport");
-    expect(baseline.skill).toContain("search_supplier_catalog");
+    expect(baseline.bundle.capabilities.every((capability) => capability.sideEffect === "read")).toBe(true);
+    expect(baseline.bundle.capabilities.filter((capability) => capability.implementation.kind === "local")).toHaveLength(2);
+    expect(baseline.bundle.capabilities.filter((capability) => capability.implementation.kind === "http")).toHaveLength(6);
+    expect(baseline.bundle.capabilities.filter((capability) => capability.implementation.kind === "local").every(
+      (capability) => baseline.functionTests.tests.filter((vector) => vector.capabilityId === capability.capabilityId).every(
+        (vector) => vector.responses.length === 0,
+      ),
+    )).toBe(true);
+    expect(baseline.workflow).toBeUndefined();
+    expectCapabilityMappings(baseline);
   });
 
-  test("registers a complete policy/validate/create POST case as C002", async () => {
+  test("registers C002 as nine capabilities plus an optional constrained workflow", async () => {
     const baseline = await loadPrivateBaseline(privateRoot, "enterprise-procurement-request-create");
     expect(baseline.caseDefinition.alias).toBe("C002");
-    expect(baseline.operation.sideEffect).toBe("create");
-    expect(baseline.caseDefinition.generationBoundary).toMatchObject({
-      operationTransport: "json_http_chain",
-      excludedCapabilities: ["multipart_upload"],
-      coveredBy: ["UI_MATRIX", "EVIDENCE_COVERAGE"],
-    });
-    expect(baseline.operation.steps.map((step) => step.method)).toEqual(["GET", "POST", "POST"]);
-    expect(baseline.operation.steps.map((step) => decodeURIComponent(new URL(step.url).pathname))).toEqual([
-      "/api/procurement/policies",
-      "/api/procurement-requests/validate",
-      "/api/procurement-requests",
+    expect(baseline.bundle.capabilities).toHaveLength(9);
+    expect(baseline.bundle.capabilities.map((capability) => capability.capabilityId)).toEqual([
+      "f01", "f02", "f03", "f04", "f05", "f06", "f07", "f08", "f09",
     ]);
-    expect(baseline.functionCore).toContain("export async function execute");
-    expect(baseline.mcpSource).toContain("create_procurement_request");
-    expect(baseline.skill).toContain("## Safety");
+    expect(baseline.bundle.capabilities.filter((capability) => capability.implementation.kind === "local")).toHaveLength(2);
+    expect(baseline.bundle.capabilities.find((capability) => capability.toolName === "upload_procurement_attachment")).toBeDefined();
+    expect(baseline.bundle.capabilities.find((capability) => capability.toolName === "validate_procurement_request")?.inputs).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "request", type: "object" })]),
+    );
+    expect(baseline.bundle.capabilities.find((capability) => capability.toolName === "create_procurement_request")?.inputs).toEqual(
+      expect.arrayContaining([expect.objectContaining({ name: "request", type: "object" })]),
+    );
+    expect(baseline.mcpConfig.tools.find((tool) => tool.toolName === "upload_procurement_attachment")?.attachmentCount).toBe(1);
+    expect(baseline.workflow).toBeDefined();
+    expectCapabilityMappings(baseline);
+  });
 
-    const validateStep = baseline.operation.steps.find((step) => step.stepId === "validateRequest");
-    const body = structuredClone(validateStep?.bodyTemplate) as Record<string, unknown>;
-    const representativeInputs: Record<string, unknown> = {
-      scenario: "routine",
-      purchaseType: "goods",
-      requestTitle: "生产线备件采购",
-      requesterName: "张三",
-      departmentCode: "DPT-101",
-      estimatedAmount: 200000,
-    };
-    for (const binding of validateStep?.bindings ?? []) {
-      if (binding.source.kind !== "input" || binding.location !== "body") continue;
-      let cursor = body;
-      for (const segment of binding.path.slice(0, -1)) cursor = cursor[segment] as Record<string, unknown>;
-      const last = binding.path.at(-1);
-      if (last !== undefined) cursor[last] = representativeInputs[binding.source.inputName];
-    }
-    expect(ProcurementRequestSchema.safeParse(body).success).toBe(true);
+  test("keeps the existing runtime verification entrypoint usable during evaluator migration", async () => {
+    const baseline = await loadPrivateBaseline(privateRoot, "enterprise-supplier-catalog-search");
+    await expect(verifyPrivateBaselineRuntime(baseline)).resolves.toBeUndefined();
   });
 });

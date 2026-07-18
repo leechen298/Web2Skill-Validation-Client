@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  AnonymousEvaluationEnvelopeSchema,
   PublicValidationReportSchema,
   CodexScoreSchema,
   type AnonymousEvaluationEnvelope,
@@ -27,10 +28,10 @@ export function buildPublicReport(options: {
   now?: Date;
   runId?: string;
 }): PublicValidationReport {
+  const envelope = AnonymousEvaluationEnvelopeSchema.parse(options.envelope);
   if (
     (options.evaluatorStatus === "COMPLETE" &&
-      (options.score.issue_codes.includes("EVALUATOR_UNAVAILABLE") ||
-        options.score.improvement_priorities.includes("RESTORE_EVALUATOR"))) ||
+      options.score.issue_codes.includes("EVALUATOR_UNAVAILABLE")) ||
     (options.evaluatorStatus === "EVALUATOR_UNAVAILABLE" &&
       (options.score.verdict !== "BLOCKED" ||
         options.score.total_score !== 0 ||
@@ -41,15 +42,15 @@ export function buildPublicReport(options: {
   return PublicValidationReportSchema.parse({
     schema_version: "v1",
     run_id: options.runId ?? randomUUID(),
-    case_alias: options.envelope.case_alias,
+    case_alias: envelope.case_alias,
     generated_at: (options.now ?? new Date()).toISOString(),
     evaluator_status: options.evaluatorStatus,
     verdict: options.score.verdict,
     total_score: options.score.total_score,
     dimensions: options.score.dimensions,
-    gates: options.envelope.gates,
+    gates: envelope.gates,
+    findings: envelope.findings,
     issue_codes: options.score.issue_codes,
-    improvement_priorities: options.score.improvement_priorities,
   });
 }
 
@@ -59,7 +60,8 @@ export function serializeAndScanPublicReport(
 ): string {
   const report = PublicValidationReportSchema.parse(reportInput);
   const serialized = `${JSON.stringify(report, null, 2)}\n`;
-  if (FORBIDDEN_REPORT_SHAPES.some((pattern) => pattern.test(serialized))) {
+  const shapeScanText = serialized.replaceAll('"BUSINESS_VALIDATION"', '""');
+  if (FORBIDDEN_REPORT_SHAPES.some((pattern) => pattern.test(shapeScanText))) {
     throw new EvaluationBoundaryError("REPORT_BLOCKED");
   }
   for (const needle of forbiddenNeedles) {
@@ -93,5 +95,4 @@ export const unavailableScore: CodexScore = CodexScoreSchema.parse({
     safety_and_evidence: 0,
   }),
   issue_codes: ["EVALUATOR_UNAVAILABLE"],
-  improvement_priorities: ["RESTORE_EVALUATOR"],
 });

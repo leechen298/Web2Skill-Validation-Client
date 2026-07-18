@@ -1,7 +1,16 @@
 {
-  "schemaVersion": "v1",
+  "schemaVersion": "v2",
   "transport": "stdio",
-  "toolName": "search_supplier_catalog",
-  "sideEffect": "read",
-  "authentication": "none"
+  "allowedRuntimeOrigins": ["http://127.0.0.1:4391"],
+  "documentationLanguage": "zh-CN",
+  "tools": [
+    { "capabilityId": "t01", "toolName": "list_procurement_scenarios", "functionExport": "listProcurementScenarios", "attachmentCount": 0 },
+    { "capabilityId": "t02", "toolName": "list_service_provinces", "functionExport": "listServiceProvinces", "attachmentCount": 0 },
+    { "capabilityId": "t03", "toolName": "get_supplier_table_context", "functionExport": "getSupplierTableContext", "attachmentCount": 0 },
+    { "capabilityId": "t04", "toolName": "list_procurement_purchase_types", "functionExport": "listProcurementPurchaseTypes", "attachmentCount": 0 },
+    { "capabilityId": "t05", "toolName": "get_table_procurement_policy_fields", "functionExport": "getTableProcurementPolicyFields", "attachmentCount": 0 },
+    { "capabilityId": "t06", "toolName": "list_service_cities", "functionExport": "listServiceCities", "attachmentCount": 0 },
+    { "capabilityId": "t07", "toolName": "search_suppliers", "functionExport": "searchSuppliers", "attachmentCount": 0 },
+    { "capabilityId": "t08", "toolName": "get_supplier_detail", "functionExport": "getSupplierDetail", "attachmentCount": 0 }
+  ]
 }

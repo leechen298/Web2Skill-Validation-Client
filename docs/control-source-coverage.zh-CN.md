@@ -29,15 +29,28 @@
 
 本地配置位于 `apps/web/src/base-application.ts`；初始化配置由 `/api/workbench/context` 返回；条件配置仅在用户选择采购场景和采购类型并点击匹配后由 `/api/procurement/policies` 返回。API/E2E 必须断言三组的 `family` 集合与共享 `controlFamilies` 精确一致。
 
+表单页的条件元数据只定义字段、约束和合法选项，不是申请正文值。用户仍须在“专项采购要求”中填写或选择最终值。政策就绪后若采购场景或采购类型改变，页面必须立即清空旧政策控件值、检查回执和提交回执，并禁用专项页签、检查和提交，直至用户重新匹配当前组合。
+
 ## 表格页选项联动
 
 | 控件 | 来源 | 可验证行为 |
 | --- | --- | --- |
 | 采购场景 | 前端本地 JS 常量 | 选择时不发选项请求 |
-| 采购类型 | 前端本地 JS 映射 | 未选场景时禁用；场景变化后重新计算并清除失效旧值 |
+| 采购类型 | 条件 HTTP 接口 | 未选场景时禁用；选择场景后请求 `/api/procurement/options/purchase-types?scenario=...`，使用响应选项并保存 `optionSetId`；场景变化后清除旧类型与旧政策 |
 | 服务省份 | 前端本地 JS 常量 | 选择时触发城市请求 |
-| 服务城市 | 条件 HTTP 接口 | 初始禁用；请求 `/api/service-locations/cities?province=...` 完成后启用 |
+| 服务城市 | 条件 HTTP 接口 | 初始禁用；请求 `/api/service-locations/cities?province=...` 完成后启用，并保存城市 `optionSetId` |
 | 组织合作档案 18 类控件 | 初始化 HTTP 接口 | 页面加载调用一次 `/api/workbench/context?view=table` |
-| 专项采购政策 18 类控件 | 条件 HTTP 接口 | 用户点击匹配前不得请求；不同采购类型返回不同品类选项 |
+| 专项采购政策 18 类控件 | 条件 HTTP 接口 | 用户点击匹配前不得请求；请求携带采购类型 `optionSetId`，响应 `requestId` 随最终查询提交 |
 
-采购场景、采购类型、服务省份和服务城市都必须进入 `/api/suppliers`，并确定性改变结果。任何可操作但被后端忽略的筛选参数都视为回归失败。
+采购场景、采购类型、服务省份和服务城市都必须进入 `/api/suppliers`，采购类型/城市/政策的来源标识也必须一并进入并由后端校验，且组合必须确定性改变结果。具体为采购类型 `optionSetId -> purchaseTypeOptionSetId`、政策 `requestId -> policyRequestId`、城市 `optionSetId -> serviceCityOptionSetId`；三者都要进入查询和排序请求。任何可操作但被后端忽略的筛选参数、失效来源标识或写死标识都视为回归失败。
+
+## 表单页逐级接口联动
+
+| 父级动作 | 中间接口 | 生成的下一级或凭据 | 下游绑定 |
+| --- | --- | --- | --- |
+| 选择采购场景 A | `/api/procurement/options/purchase-types` | 采购类型 B + `purchaseTypeOptionSetId` | 部门接口、政策接口、校验/创建正文 |
+| 选择采购类型 B | `/api/procurement/options/departments` | 申请部门 C + `departmentOptionSetId` | 政策接口、校验/创建正文 |
+| 选择申请部门 C 并匹配政策 | `/api/procurement/policies?view=form...` | 专项政策元数据 + `policyRequestId` | 校验/创建正文的 `selectionContext` |
+| 检查申请 | `/api/procurement-requests/validate` | `checkId` | 创建请求的 `X-Validation-Check-Id` |
+
+父级变化必须立即清空全部下游选项、政策、校验回执和提交能力。E2E 必须同时断言选项内容、请求顺序、查询参数、正文三项来源标识和创建 Header，不能只断言下拉框看起来发生变化。

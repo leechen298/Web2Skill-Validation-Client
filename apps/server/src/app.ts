@@ -7,13 +7,17 @@ import multer from "multer";
 import { z, type ZodType } from "zod";
 import {
   ApiErrorCodeSchema,
-  ConditionalMetadataQuerySchema,
   ConditionalMetadataResponseSchema,
+  DepartmentOptionsQuerySchema,
+  DepartmentOptionsResponseSchema,
   PageMetadataResponseSchema,
   PageViewSchema,
   ProcurementCreateResponseSchema,
   ProcurementRequestSchema,
   ProcurementValidationResponseSchema,
+  ProcurementPolicyQuerySchema,
+  PurchaseTypeOptionsQuerySchema,
+  PurchaseTypeOptionsResponseSchema,
   ServiceCityQuerySchema,
   ServiceCityResponseSchema,
   SupplierDetailResponseSchema,
@@ -25,12 +29,22 @@ import {
 } from "../../../packages/contracts/src/index.js";
 import { getProcurementPolicies, getWorkbenchProfile } from "./catalog.js";
 import { getServiceCities } from "./locations.js";
+import {
+  getDepartmentOptionSetId,
+  getDepartmentOptions,
+  getPolicyRequestId,
+  getPurchaseTypeOptionSetId,
+  getPurchaseTypeOptions,
+  isDepartmentAllowed,
+  isPurchaseTypeAllowed
+} from "./procurement-options.js";
 import { findSupplier, querySuppliers } from "./suppliers.js";
 
 const JsonLimitBytes = 262_144;
 const UploadLimitBytes = 262_144;
 const allowedMediaTypes = new Set(["text/plain", "application/pdf", "image/png"]);
 const defaultStaticRoot = fileURLToPath(new URL("../../../../web", import.meta.url));
+const repositoryPathPattern = /^\/(?:@fs(?:\/|$)|apps(?:\/|$)|docs(?:\/|$)|node_modules(?:\/|$)|packages(?:\/|$)|src(?:\/|$)|tests(?:\/|$)|validation(?:\/|$)|\.git(?:\/|$))/i;
 
 export interface CreateAppOptions {
   staticRoot?: string;
@@ -63,7 +77,22 @@ function parseOrReject<T>(
 
 function acceptsProcurementRequest(payload: ProcurementRequest): boolean {
   const [minimum, maximum] = payload.sections.scenarioRequirements.permittedLeadTime;
-  return minimum <= maximum && payload.estimatedAmount > 0;
+  const optionQuery = {
+    scenario: payload.scenario,
+    purchaseType: payload.purchaseType,
+    purchaseTypeOptionSetId: payload.selectionContext.purchaseTypeOptionSetId
+  };
+  return minimum <= maximum
+    && payload.estimatedAmount > 0
+    && isPurchaseTypeAllowed(optionQuery)
+    && payload.selectionContext.departmentOptionSetId === getDepartmentOptionSetId(optionQuery)
+    && isDepartmentAllowed(optionQuery, payload.departmentCode)
+    && payload.selectionContext.policyRequestId === getPolicyRequestId({
+      view: "form",
+      scenario: payload.scenario,
+      purchaseType: payload.purchaseType,
+      departmentCode: payload.departmentCode
+    });
 }
 
 const upload = multer({
@@ -103,13 +132,56 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   });
 
   app.get("/api/procurement/policies", (request, response) => {
-    const query = parseOrReject(ConditionalMetadataQuerySchema, request.query, response);
+    const query = parseOrReject(ProcurementPolicyQuerySchema, request.query, response);
     if (!query) return;
+    const optionQuery = {
+      scenario: query.scenario,
+      purchaseType: query.purchaseType,
+      purchaseTypeOptionSetId: query.purchaseTypeOptionSetId
+    };
+    if (
+      !isPurchaseTypeAllowed(optionQuery)
+      || query.view === "form" && (
+        query.departmentOptionSetId !== getDepartmentOptionSetId(optionQuery)
+        || !isDepartmentAllowed(optionQuery, query.departmentCode ?? "")
+      )
+    ) {
+      sendError(response, 400, "INVALID_REQUEST");
+      return;
+    }
     sendContract(response, ConditionalMetadataResponseSchema, {
-      requestId: `pol_${query.scenario}_${query.purchaseType}_202607`,
+      requestId: getPolicyRequestId(query),
+      view: query.view,
       scenario: query.scenario,
       purchaseType: query.purchaseType,
       policies: getProcurementPolicies(query)
+    });
+  });
+
+  app.get("/api/procurement/options/purchase-types", (request, response) => {
+    const query = parseOrReject(PurchaseTypeOptionsQuerySchema, request.query, response);
+    if (!query) return;
+    sendContract(response, PurchaseTypeOptionsResponseSchema, {
+      requestId: `opt_purchase_types_${query.scenario}_202607`,
+      optionSetId: getPurchaseTypeOptionSetId(query.scenario),
+      scenario: query.scenario,
+      options: getPurchaseTypeOptions(query.scenario)
+    });
+  });
+
+  app.get("/api/procurement/options/departments", (request, response) => {
+    const query = parseOrReject(DepartmentOptionsQuerySchema, request.query, response);
+    if (!query) return;
+    if (!isPurchaseTypeAllowed(query)) {
+      sendError(response, 400, "INVALID_REQUEST");
+      return;
+    }
+    sendContract(response, DepartmentOptionsResponseSchema, {
+      requestId: `opt_departments_${query.scenario}_${query.purchaseType}_202607`,
+      optionSetId: getDepartmentOptionSetId(query),
+      scenario: query.scenario,
+      purchaseType: query.purchaseType,
+      options: getDepartmentOptions(query)
     });
   });
 
@@ -118,6 +190,7 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
     if (!query) return;
     sendContract(response, ServiceCityResponseSchema, {
       requestId: `loc_${query.province}_202607`,
+      optionSetId: `cityset_${query.province}_202607`,
       province: query.province,
       cities: getServiceCities(query.province)
     });
@@ -126,6 +199,23 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
   app.get("/api/suppliers", (request, response) => {
     const query = parseOrReject(SupplierQuerySchema, request.query, response);
     if (!query) return;
+    if (
+      (query.scenario !== undefined || query.purchaseType !== undefined) && (
+        query.scenario === undefined
+        || query.purchaseType === undefined
+        || query.purchaseTypeOptionSetId !== getPurchaseTypeOptionSetId(query.scenario)
+        || query.policyRequestId !== getPolicyRequestId({ view: "table", scenario: query.scenario, purchaseType: query.purchaseType })
+      )
+      || (query.serviceProvince !== undefined || query.serviceCity !== undefined) && (
+        query.serviceProvince === undefined
+        || query.serviceCity === undefined
+        || query.serviceCityOptionSetId !== `cityset_${query.serviceProvince}_202607`
+        || !getServiceCities(query.serviceProvince).some((city) => city.value === query.serviceCity)
+      )
+    ) {
+      sendError(response, 400, "INVALID_REQUEST");
+      return;
+    }
     sendContract(response, SupplierListResponseSchema, querySuppliers(query));
   });
 
@@ -167,6 +257,11 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
       return;
     }
     const digest = stableDigest(payload);
+    const validationCheckId = request.get("x-validation-check-id");
+    if (validationCheckId !== `chk_${digest.slice(0, 16)}`) {
+      sendError(response, 422, "VALIDATION_FAILED");
+      return;
+    }
     const receiptId = `PR-${digest.slice(0, 12).toUpperCase()}`;
     if (createdReceipts.has(receiptId)) {
       sendError(response, 409, "CONFLICT");
@@ -206,6 +301,9 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
 
   const staticRoot = options.staticRoot ?? defaultStaticRoot;
   const entryFile = path.join(staticRoot, "index.html");
+  app.get(repositoryPathPattern, (_request, response) => {
+    sendError(response, 404, "NOT_FOUND");
+  });
   if (existsSync(entryFile)) {
     app.use(express.static(staticRoot, {
       dotfiles: "deny",

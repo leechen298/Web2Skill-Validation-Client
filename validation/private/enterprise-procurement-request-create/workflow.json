@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "v1",
+  "workflowId": "procurement-request-validated-create",
+  "kind": "constrained-write-subgraph",
+  "entryCondition": "user_explicitly_requests_upload_or_create",
+  "steps": [
+    { "stepId": "confirm-upload", "owner": "agent_host", "condition": "attachment_requested", "requires": ["file_name", "media_type", "content_digest", "target"], "retry": "not_applicable" },
+    { "stepId": "upload", "capabilityId": "f07", "condition": "attachment_requested", "requires": ["upload_confirmation", "same_file_name", "same_media_type", "same_content_digest"], "retry": "never", "maxAttempts": 1 },
+    { "stepId": "validate", "capabilityId": "f08", "condition": "validation_or_create_requested", "requires": ["complete_request"], "retry": "read_only_bounded" },
+    { "stepId": "confirm", "owner": "agent_host", "condition": "create_requested", "requires": ["request_digest", "validation_check_id", "target_summary", "side_effect_summary"], "retry": "not_applicable" },
+    { "stepId": "create", "capabilityId": "f09", "condition": "create_requested", "requires": ["same_request", "same_request_digest", "validation_check_id", "host_confirmation"], "retry": "never", "maxAttempts": 1 }
+  ],
+  "bindings": [
+    { "from": "validate.output.checkId", "to": "confirm.validation_check_id" },
+    { "from": "validate.output.checkId", "to": "create.input.validationCheckId" },
+    { "from": "validate.input.request", "to": "create.input.request", "constraint": "canonical_equal" },
+    { "from": "confirm.request_digest", "to": "create.request_digest", "constraint": "equal" }
+  ],
+  "enforcement": [
+    { "constraint": "upload_confirmation_before_transfer", "owners": ["agent_host", "mcp_runtime"] },
+    { "constraint": "selection_tokens_same_origin", "owners": ["function:f05", "function:f06", "function:f08", "function:f09", "target_api"] },
+    { "constraint": "attachment_tokens_from_approved_upload", "owners": ["mcp_session_runtime", "function:f08", "function:f09"] },
+    { "constraint": "request_equal_to_validated_request", "owners": ["function:f09", "target_api"] },
+    { "constraint": "confirmation_before_side_effect", "owners": ["agent_host"] },
+    { "constraint": "create_at_most_once_no_retry", "owners": ["function:f09", "mcp_runtime"] }
+  ],
+  "unknownOutcomePolicy": "create 超时、断连或响应丢失时标记副作用未知；人工核查前禁止再次创建"
+}

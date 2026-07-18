@@ -18,6 +18,8 @@
 6. Web2Skill 通过报告中的自由文本反推出用例；
 7. 评估器直接执行不可信候选代码产生副作用。
 8. 页面或公开 API 泄漏 `validation`、`golden`、case id、来源分类或评分提示，让 Web2Skill 通过捷径命中答案。
+9. 把 Vite 开发服务器误当验证入口，使 Web2Skill 能通过开发期文件系统路由读取源码或私有基准。
+10. SPA fallback 把仓库探测路径错误返回为成功页面，掩盖隔离失败。
 
 ## 控制措施
 
@@ -30,6 +32,8 @@
 - 默认不执行候选代码；需要协议运行时使用单独隔离 runner、loopback allowlist 和超时；
 - 内部报告和公共报告使用不同根目录，HTTP 服务永不挂载内部根目录。
 - 页面可以呈现普通用户能理解的业务文案，但全部使用合成业务数据；公开 HTML/JSON/headers 不得包含真实经营信息、验证身份或隐藏答案提示。
+- 提供给 Web2Skill 的唯一默认站点入口是 `pnpm serve`：先构建，再由单一 Express 进程只发布 `dist/web` 和公开 API；Vite `pnpm dev` 只供维护者开发，禁止用于录制。
+- Express 在 SPA fallback 之前显式阻断 `/@fs`、`/validation`、`/packages`、`/apps`、`/src`、`/tests`、`/.git` 等仓库探测路径，统一返回闭集 404。
 
 ## 可证明的不泄漏性质
 
@@ -40,3 +44,4 @@
 - Codex 返回未知字符串、路径或代码形态时，Schema/扫描器拒绝报告；
 - symlink 指向仓库源码时，候选读取器在读取前拒绝；
 - 错误响应只返回闭集错误码，不返回原始异常消息。
+- `pnpm serve` 入口的仓库探测路径测试全部返回 404，正文不含源码、基准 canary 或 SPA HTML；合法 `/table`、`/form` 和公开 `/api` 仍可用。

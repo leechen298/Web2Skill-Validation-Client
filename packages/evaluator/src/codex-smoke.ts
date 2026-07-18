@@ -16,6 +16,7 @@ async function main(): Promise<void> {
         },
       ],
       gates: [{ id: "G999", passed: true }],
+      findings: [],
     });
     process.stdout.write("COMPLETE\n");
   } catch {

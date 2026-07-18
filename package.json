@@ -10,6 +10,7 @@
     "dev": "concurrently -k -n server,web -c blue,green \"pnpm dev:server\" \"pnpm dev:web\"",
     "dev:server": "tsx watch apps/server/src/index.ts",
     "dev:web": "vite --config apps/web/vite.config.ts",
+    "serve": "pnpm build && node dist/server/apps/server/src/index.js --port 4391",
     "typecheck": "vue-tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p tsconfig.server.json",
     "build:web": "vite build --config apps/web/vite.config.ts",
     "build:server": "tsc -p tsconfig.server.json",

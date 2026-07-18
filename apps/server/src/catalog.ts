@@ -242,7 +242,11 @@ export const internalControlCoverage = {
     }
   ],
   tableInteractions: {
-    localOptions: ["procurementScenario", "purchaseTypeByScenario", "serviceProvince"] as const,
-    onDemandOptions: ["serviceCityByProvince", "procurementPolicy"] as const
+    localOptions: ["procurementScenario", "serviceProvince"] as const,
+    onDemandOptions: ["purchaseTypeByScenario", "serviceCityByProvince", "procurementPolicy"] as const
+  },
+  formInteractions: {
+    localOptions: ["procurementScenario"] as const,
+    onDemandOptions: ["purchaseTypeByScenario", "departmentByScenarioAndType", "procurementPolicy"] as const
   }
 };

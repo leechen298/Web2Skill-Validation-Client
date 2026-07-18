@@ -1,0 +1,146 @@
+{
+  "schemaVersion": "v1",
+  "recordingId": "private-procurement-table",
+  "server": {
+    "name": "enterprise-procurement-record-search",
+    "description": "供应商目录的独立只读能力集合",
+    "evidenceRefs": ["private:table:capability-graph"]
+  },
+  "capabilities": [
+    {
+      "capabilityId": "t01",
+      "toolName": "list_procurement_scenarios",
+      "functionExport": "listProcurementScenarios",
+      "description": "返回页面支持的采购场景",
+      "authentication": "none",
+      "inputs": [],
+      "implementation": { "kind": "local" },
+      "successRule": { "kind": "output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["options"]], "evidenceRefs": ["private:table:scenario-options"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:scenario"]
+    },
+    {
+      "capabilityId": "t02",
+      "toolName": "list_service_provinces",
+      "functionExport": "listServiceProvinces",
+      "description": "返回供应商服务省份",
+      "authentication": "none",
+      "inputs": [],
+      "implementation": { "kind": "local" },
+      "successRule": { "kind": "output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["options"]], "evidenceRefs": ["private:table:province-options"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:service-province"]
+    },
+    {
+      "capabilityId": "t03",
+      "toolName": "get_supplier_table_context",
+      "functionExport": "getSupplierTableContext",
+      "description": "读取表格高级筛选字段元数据",
+      "authentication": "none",
+      "inputs": [],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "getSupplierTableContext", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/workbench/context?view=table", "headers": { "accept": "application/json" }, "bindings": [], "successStatusCodes": [200], "evidenceRefs": ["private:table:bootstrap-context"] }], "outputStepId": "getSupplierTableContext" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["requestId"], ["view"], ["profile"]], "evidenceRefs": ["private:table:context-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:bootstrap-context"]
+    },
+    {
+      "capabilityId": "t04",
+      "toolName": "list_procurement_purchase_types",
+      "functionExport": "listProcurementPurchaseTypes",
+      "description": "按采购场景返回采购类型及来源标识",
+      "authentication": "none",
+      "inputs": [{ "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:table:scenario"] }],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "listProcurementPurchaseTypes", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/procurement/options/purchase-types", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] }], "successStatusCodes": [200], "evidenceRefs": ["private:table:purchase-type-options"] }], "outputStepId": "listProcurementPurchaseTypes" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["optionSetId"], ["options"]], "evidenceRefs": ["private:table:purchase-type-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:purchase-type-options"]
+    },
+    {
+      "capabilityId": "t05",
+      "toolName": "get_table_procurement_policy_fields",
+      "functionExport": "getTableProcurementPolicyFields",
+      "description": "读取与采购场景及类型匹配的表格政策字段",
+      "authentication": "none",
+      "inputs": [
+        { "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:table:scenario"] },
+        { "name": "purchaseType", "description": "采购类型", "type": "string", "required": true, "evidenceRefs": ["private:table:purchase-type"] },
+        { "name": "purchaseTypeOptionSetId", "description": "采购类型选项集来源标识", "type": "string", "required": true, "evidenceRefs": ["private:table:purchase-type-options"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "getTableProcurementPolicyFields", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/procurement/policies?view=table", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] }, { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] }, { "source": { "kind": "input", "inputName": "purchaseTypeOptionSetId" }, "location": "query", "path": ["purchaseTypeOptionSetId"] }], "successStatusCodes": [200], "evidenceRefs": ["private:table:conditional-options"] }], "outputStepId": "getTableProcurementPolicyFields" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["requestId"], ["policies"]], "evidenceRefs": ["private:table:policy-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:conditional-options"]
+    },
+    {
+      "capabilityId": "t06",
+      "toolName": "list_service_cities",
+      "functionExport": "listServiceCities",
+      "description": "按服务省份返回城市及来源标识",
+      "authentication": "none",
+      "inputs": [{ "name": "province", "description": "服务省份", "type": "string", "required": true, "evidenceRefs": ["private:table:service-province"] }],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "listServiceCities", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/service-locations/cities", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "province" }, "location": "query", "path": ["province"] }], "successStatusCodes": [200], "evidenceRefs": ["private:table:service-city-options"] }], "outputStepId": "listServiceCities" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["optionSetId"], ["cities"]], "evidenceRefs": ["private:table:city-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:service-city-options"]
+    },
+    {
+      "capabilityId": "t07",
+      "toolName": "search_suppliers",
+      "functionExport": "searchSuppliers",
+      "description": "按关键字、业务筛选、来源标识、分页和排序查询供应商",
+      "authentication": "none",
+      "inputs": [
+        { "name": "keyword", "description": "名称或编码关键字", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "scenario", "description": "采购场景", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "purchaseType", "description": "采购类型", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "purchaseTypeOptionSetId", "description": "采购类型来源标识", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "policyRequestId", "description": "政策请求来源标识", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "serviceProvince", "description": "服务省份", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "serviceCity", "description": "服务城市", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "serviceCityOptionSetId", "description": "城市来源标识", "type": "string", "required": false, "evidenceRefs": ["private:table:query"] },
+        { "name": "filters", "description": "高级筛选键值", "type": "object", "required": false, "evidenceRefs": ["private:table:advanced-filters"] },
+        { "name": "page", "description": "页码", "type": "number", "required": false, "evidenceRefs": ["private:table:paging"] },
+        { "name": "pageSize", "description": "每页条数", "type": "number", "required": false, "evidenceRefs": ["private:table:paging"] },
+        { "name": "sortBy", "description": "排序字段", "type": "string", "required": false, "evidenceRefs": ["private:table:sort"] },
+        { "name": "sortOrder", "description": "排序方向", "type": "string", "required": false, "evidenceRefs": ["private:table:sort"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "searchSuppliers", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/suppliers", "headers": { "accept": "application/json" }, "bindings": [
+        { "source": { "kind": "input", "inputName": "keyword" }, "location": "query", "path": ["keyword"] },
+        { "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] },
+        { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] },
+        { "source": { "kind": "input", "inputName": "purchaseTypeOptionSetId" }, "location": "query", "path": ["purchaseTypeOptionSetId"] },
+        { "source": { "kind": "input", "inputName": "policyRequestId" }, "location": "query", "path": ["policyRequestId"] },
+        { "source": { "kind": "input", "inputName": "serviceProvince" }, "location": "query", "path": ["serviceProvince"] },
+        { "source": { "kind": "input", "inputName": "serviceCity" }, "location": "query", "path": ["serviceCity"] },
+        { "source": { "kind": "input", "inputName": "serviceCityOptionSetId" }, "location": "query", "path": ["serviceCityOptionSetId"] },
+        { "source": { "kind": "input", "inputName": "filters" }, "location": "query", "path": ["*"] },
+        { "source": { "kind": "input", "inputName": "page" }, "location": "query", "path": ["page"] },
+        { "source": { "kind": "input", "inputName": "pageSize" }, "location": "query", "path": ["pageSize"] },
+        { "source": { "kind": "input", "inputName": "sortBy" }, "location": "query", "path": ["sortBy"] },
+        { "source": { "kind": "input", "inputName": "sortOrder" }, "location": "query", "path": ["sortOrder"] }
+      ], "successStatusCodes": [200], "evidenceRefs": ["private:table:supplier-query"] }], "outputStepId": "searchSuppliers" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["items"], ["total"], ["page"], ["pageSize"], ["sort"]], "evidenceRefs": ["private:table:search-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:supplier-query"]
+    },
+    {
+      "capabilityId": "t08",
+      "toolName": "get_supplier_detail",
+      "functionExport": "getSupplierDetail",
+      "description": "按供应商 ID 读取详情",
+      "authentication": "none",
+      "inputs": [{ "name": "supplierId", "description": "供应商 ID", "type": "string", "required": true, "evidenceRefs": ["private:table:supplier-id"] }],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "getSupplierDetail", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/suppliers/{supplierId}", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "supplierId" }, "location": "path", "path": ["supplierId"] }], "successStatusCodes": [200], "evidenceRefs": ["private:table:detail"] }], "outputStepId": "getSupplierDetail" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["supplier", "id"], ["supplier", "code"], ["supplier", "name"], ["supplier", "status"]], "evidenceRefs": ["private:table:detail-success"] },
+      "sideEffect": "read",
+      "evidenceRefs": ["private:table:detail"]
+    }
+  ],
+  "handoffs": [
+    { "fromCapabilityId": "t04", "toCapabilityId": "t05", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "purchaseTypeOptionSetId" }], "required": true, "evidenceRefs": ["private:table:type-policy-handoff"] },
+    { "fromCapabilityId": "t04", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "purchaseTypeOptionSetId" }], "required": false, "evidenceRefs": ["private:table:type-search-handoff"] },
+    { "fromCapabilityId": "t05", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["requestId"], "targetInput": "policyRequestId" }], "required": false, "evidenceRefs": ["private:table:policy-search-handoff"] },
+    { "fromCapabilityId": "t06", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "serviceCityOptionSetId" }], "required": false, "evidenceRefs": ["private:table:city-search-handoff"] },
+    { "fromCapabilityId": "t07", "toCapabilityId": "t08", "mappings": [{ "sourcePath": ["items", "0", "id"], "targetInput": "supplierId" }], "required": false, "evidenceRefs": ["private:table:list-detail-handoff"] }
+  ]
+}

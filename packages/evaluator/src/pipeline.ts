@@ -2,7 +2,7 @@ import type { PublicValidationReport } from "../../contracts/src/report-contract
 import { readCandidateDirectory, type CandidateLimits } from "./candidate-reader.js";
 import { parseCodexScore, type CodexAdapter } from "./codex-adapter.js";
 import { EvaluationBoundaryError } from "./errors.js";
-import { buildAnonymousEnvelope } from "./local-evaluator.js";
+import { buildAnonymousEnvelope, verifyPrivateBaselineRuntime } from "./local-evaluator.js";
 import { loadPrivateBaseline } from "./private-baseline.js";
 import { buildPublicReport, unavailableScore, writePublicReport } from "./report.js";
 
@@ -22,7 +22,8 @@ export async function evaluateCandidate(options: {
 }): Promise<EvaluationResult> {
   const candidate = await readCandidateDirectory(options.candidateDirectory, options.limits);
   const baseline = await loadPrivateBaseline(options.privateRoot, options.caseName);
-  const envelope = buildAnonymousEnvelope(candidate, baseline);
+  await verifyPrivateBaselineRuntime(baseline);
+  const envelope = await buildAnonymousEnvelope(candidate, baseline);
 
   let score;
   let evaluatorAvailable = true;

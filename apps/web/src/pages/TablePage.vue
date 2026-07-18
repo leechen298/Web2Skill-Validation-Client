@@ -2,8 +2,8 @@
 import dayjs from "dayjs";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import BusinessControls from "../components/BusinessControls.vue";
-import { purchaseTypesForScenario, scenarioOptions, serviceProvinceOptions } from "../config.js";
-import type { BusinessControlMetadata } from "../contracts.js";
+import { scenarioOptions, serviceProvinceOptions } from "../config.js";
+import type { BusinessControlMetadata, SelectOption } from "../contracts.js";
 
 interface SupplierSummary {
   id: string;
@@ -46,15 +46,21 @@ const tableError = ref("");
 const keyword = ref("");
 const scenario = ref<string>();
 const purchaseType = ref<string>();
+const purchaseTypeOptions = ref<SelectOption[]>([]);
+const purchaseTypeLoading = ref(false);
+const purchaseTypeError = ref("");
+const purchaseTypeOptionSetId = ref("");
 const serviceProvince = ref<string>();
 const serviceCity = ref<string>();
 const serviceCityOptions = ref<Array<{ label: string; value: string }>>([]);
+const serviceCityOptionSetId = ref("");
 const serviceCityLoading = ref(false);
 const serviceCityError = ref("");
 const profileControls = ref<BusinessControlMetadata[]>([]);
 const policyControls = ref<BusinessControlMetadata[]>([]);
 const profileValues = reactive<Record<string, any>>({});
 const policyValues = reactive<Record<string, any>>({});
+const policyRequestId = ref("");
 const rows = ref<SupplierSummary[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -64,8 +70,8 @@ const sortOrder = ref("descend");
 const details = reactive<Record<string, SupplierDetail>>({});
 const detailLoading = reactive<Record<string, boolean>>({});
 let serviceCityRequestVersion = 0;
-
-const availablePurchaseTypes = computed(() => purchaseTypesForScenario(scenario.value));
+let purchaseTypeRequestVersion = 0;
+let policyRequestVersion = 0;
 
 const scenarioNames = {
   routine: "常规采购",
@@ -96,6 +102,19 @@ const columns = [
 ];
 
 const resultSummary = computed(() => `共找到 ${total.value} 家供应商，第 ${page.value} 页`);
+const linkageStep = computed(() => {
+  if (!scenario.value) return 0;
+  if (!purchaseType.value || !purchaseTypeOptionSetId.value) return 1;
+  if (!policyReady.value || !policyRequestId.value) return 2;
+  return 3;
+});
+const supplierChainReady = computed(() => {
+  const procurementReady = !scenario.value || Boolean(
+    purchaseType.value && purchaseTypeOptionSetId.value && policyReady.value && policyRequestId.value
+  );
+  const locationReady = !serviceProvince.value || Boolean(serviceCity.value && serviceCityOptionSetId.value);
+  return procurementReady && locationReady;
+});
 
 async function readJson(response: Response): Promise<any> {
   const payload = await response.json();
@@ -111,16 +130,40 @@ function replaceFilterValues(target: Record<string, any>, controls: BusinessCont
 }
 
 function invalidatePolicy() {
+  policyRequestVersion += 1;
+  policyLoading.value = false;
   policyReady.value = false;
   policyError.value = "";
   policyControls.value = [];
+  policyRequestId.value = "";
   for (const key of Object.keys(policyValues)) delete policyValues[key];
 }
 
-watch(scenario, () => {
-  const allowedValues = availablePurchaseTypes.value.map((option) => option.value);
-  if (purchaseType.value && !allowedValues.includes(purchaseType.value)) purchaseType.value = undefined;
+watch(scenario, async (selectedScenario) => {
+  const requestVersion = ++purchaseTypeRequestVersion;
+  purchaseType.value = undefined;
+  purchaseTypeOptions.value = [];
+  purchaseTypeOptionSetId.value = "";
+  purchaseTypeError.value = "";
   invalidatePolicy();
+  if (!selectedScenario) {
+    purchaseTypeLoading.value = false;
+    return;
+  }
+  purchaseTypeLoading.value = true;
+  try {
+    const query = new URLSearchParams({ scenario: selectedScenario });
+    const response = await fetch(`/api/procurement/options/purchase-types?${query.toString()}`, { headers: { Accept: "application/json" } });
+    const payload = await readJson(response);
+    if (requestVersion !== purchaseTypeRequestVersion) return;
+    purchaseTypeOptions.value = payload.options ?? [];
+    purchaseTypeOptionSetId.value = payload.optionSetId ?? "";
+  } catch (error) {
+    if (requestVersion !== purchaseTypeRequestVersion) return;
+    purchaseTypeError.value = error instanceof Error ? error.message : "REQUEST_FAILED";
+  } finally {
+    if (requestVersion === purchaseTypeRequestVersion) purchaseTypeLoading.value = false;
+  }
 });
 
 watch(purchaseType, invalidatePolicy);
@@ -129,6 +172,7 @@ watch(serviceProvince, async (province) => {
   const requestVersion = ++serviceCityRequestVersion;
   serviceCity.value = undefined;
   serviceCityOptions.value = [];
+  serviceCityOptionSetId.value = "";
   serviceCityError.value = "";
   if (!province) {
     serviceCityLoading.value = false;
@@ -141,6 +185,7 @@ watch(serviceProvince, async (province) => {
     const payload = await readJson(response);
     if (requestVersion !== serviceCityRequestVersion) return;
     serviceCityOptions.value = payload.cities ?? [];
+    serviceCityOptionSetId.value = payload.optionSetId ?? "";
   } catch (error) {
     if (requestVersion !== serviceCityRequestVersion) return;
     serviceCityError.value = error instanceof Error ? error.message : "REQUEST_FAILED";
@@ -165,26 +210,38 @@ async function loadProfile() {
 }
 
 async function loadProcurementPolicies() {
-  if (!scenario.value || !purchaseType.value) {
+  if (!scenario.value || !purchaseType.value || !purchaseTypeOptionSetId.value) {
     policyError.value = "请先选择采购场景和采购类型";
     return;
   }
   policyLoading.value = true;
   policyReady.value = false;
   policyError.value = "";
+  const requestVersion = ++policyRequestVersion;
+  const requestedScenario = scenario.value;
+  const requestedPurchaseType = purchaseType.value;
+  const requestedOptionSetId = purchaseTypeOptionSetId.value;
   try {
-    const query = new URLSearchParams({ scenario: scenario.value, purchaseType: purchaseType.value });
+    const query = new URLSearchParams({
+      view: "table",
+      scenario: requestedScenario,
+      purchaseType: requestedPurchaseType,
+      purchaseTypeOptionSetId: requestedOptionSetId
+    });
     const response = await fetch(`/api/procurement/policies?${query.toString()}`, { headers: { Accept: "application/json" } });
     const payload = await readJson(response);
+    if (requestVersion !== policyRequestVersion) return;
     policyControls.value = payload.policies ?? [];
+    policyRequestId.value = payload.requestId ?? "";
     replaceFilterValues(policyValues, policyControls.value);
     policyReady.value = true;
     filtersExpanded.value = true;
     activeFilterGroup.value = "policy";
   } catch (error) {
+    if (requestVersion !== policyRequestVersion) return;
     policyError.value = error instanceof Error ? error.message : "REQUEST_FAILED";
   } finally {
-    policyLoading.value = false;
+    if (requestVersion === policyRequestVersion) policyLoading.value = false;
   }
 }
 
@@ -238,6 +295,9 @@ function buildQuery() {
     purchaseType: purchaseType.value,
     serviceProvince: serviceProvince.value,
     serviceCity: serviceCity.value,
+    purchaseTypeOptionSetId: purchaseTypeOptionSetId.value || undefined,
+    serviceCityOptionSetId: serviceCityOptionSetId.value || undefined,
+    policyRequestId: policyRequestId.value || undefined,
     page: page.value,
     pageSize: pageSize.value,
     sortBy: sortBy.value,
@@ -252,6 +312,10 @@ function buildQuery() {
 }
 
 async function searchSuppliers(resetPage = false) {
+  if (!supplierChainReady.value) {
+    tableError.value = "请先完成接口联动选项和采购政策匹配";
+    return;
+  }
   if (resetPage) page.value = 1;
   tableLoading.value = true;
   tableError.value = "";
@@ -295,9 +359,13 @@ function resetFilters() {
   keyword.value = "";
   scenario.value = undefined;
   purchaseType.value = undefined;
+  purchaseTypeOptions.value = [];
+  purchaseTypeOptionSetId.value = "";
+  purchaseTypeError.value = "";
   serviceProvince.value = undefined;
   serviceCity.value = undefined;
   serviceCityOptions.value = [];
+  serviceCityOptionSetId.value = "";
   serviceCityError.value = "";
   invalidatePolicy();
   replaceFilterValues(profileValues, profileControls.value);
@@ -343,15 +411,30 @@ onMounted(async () => {
         <div class="quick-filter-grid">
           <a-form-item label="供应商关键词"><a-input-search v-model:value="keyword" aria-label="供应商关键词" data-testid="supplier-keyword" placeholder="名称、编码或业务说明" enter-button="查询" @search="searchSuppliers(true)" /></a-form-item>
           <a-form-item label="采购场景"><a-select v-model:value="scenario" :options="scenarioOptions" aria-label="采购场景" data-testid="supplier-procurement-scenario" placeholder="选择采购场景" /></a-form-item>
-          <a-form-item label="采购类型"><a-select v-model:value="purchaseType" :options="availablePurchaseTypes" :disabled="!scenario" aria-label="采购类型" data-testid="supplier-procurement-type" :placeholder="scenario ? '选择采购类型' : '请先选择采购场景'" /></a-form-item>
+          <a-form-item label="采购类型"><a-select v-model:value="purchaseType" :options="purchaseTypeOptions" :disabled="!scenario || purchaseTypeLoading" :loading="purchaseTypeLoading" aria-label="采购类型" data-testid="supplier-procurement-type" :placeholder="scenario ? '选择接口返回的采购类型' : '请先选择采购场景'" /></a-form-item>
           <a-form-item label="服务省份"><a-select v-model:value="serviceProvince" :options="serviceProvinceOptions" aria-label="服务省份" data-testid="supplier-service-province" placeholder="选择服务省份" allow-clear /></a-form-item>
           <a-form-item label="服务城市"><a-select v-model:value="serviceCity" :options="serviceCityOptions" :disabled="!serviceProvince || serviceCityLoading" :loading="serviceCityLoading" aria-label="服务城市" data-testid="supplier-service-city" :placeholder="serviceProvince ? '选择服务城市' : '请先选择服务省份'" allow-clear /></a-form-item>
-          <a-form-item label="采购政策"><a-button block :loading="policyLoading" data-testid="match-supplier-policy" @click="loadProcurementPolicies">匹配专项采购政策</a-button></a-form-item>
+          <a-form-item label="采购政策"><a-button block :loading="policyLoading" :disabled="!purchaseTypeOptionSetId" data-testid="match-supplier-policy" @click="loadProcurementPolicies">匹配专项采购政策</a-button></a-form-item>
         </div>
       </a-form>
+      <a-alert
+        class="linkage-alert"
+        type="info"
+        show-icon
+        data-testid="supplier-linkage-explainer"
+        message="业务联动：选择采购场景后，系统通过接口加载可选采购类型；匹配政策后，因果标识会随最终查询一并提交。"
+      />
+      <a-steps :current="linkageStep" size="small" class="linkage-steps" data-testid="supplier-linkage-flow">
+        <a-step title="选择采购场景 A" />
+        <a-step title="接口生成采购类型 B" />
+        <a-step title="接口匹配采购政策" />
+        <a-step title="执行供应商查询" />
+      </a-steps>
       <div class="filter-actions">
         <a-button type="link" data-testid="toggle-supplier-filters" @click="filtersExpanded = !filtersExpanded">{{ filtersExpanded ? '收起业务筛选' : '展开更多筛选' }}</a-button>
         <span v-if="policyReady" class="inline-success" data-testid="supplier-policy-ready" role="status">专项采购政策已就绪</span>
+        <span v-if="scenario && !purchaseTypeLoading && purchaseTypeOptions.length" class="inline-success" data-testid="supplier-purchase-types-ready" role="status">采购类型已按场景加载（{{ purchaseTypeOptions.length }}项）</span>
+        <span v-if="purchaseTypeError" class="inline-error" data-testid="supplier-purchase-types-error" role="alert">采购类型暂不可用（{{ purchaseTypeError }}）</span>
         <span v-if="serviceProvince && !serviceCityLoading && serviceCityOptions.length" class="inline-success" data-testid="supplier-service-cities-ready" role="status">服务城市已就绪（{{ serviceCityOptions.length }}项）</span>
         <span v-if="serviceCityError" class="inline-error" data-testid="supplier-service-cities-error" role="alert">服务城市暂不可用（{{ serviceCityError }}）</span>
         <span v-if="policyError" class="inline-error" role="alert">{{ policyError }}</span>
@@ -368,7 +451,7 @@ onMounted(async () => {
       </div>
       <div class="section-actions right-actions">
         <a-button data-testid="reset-supplier-filters" @click="resetFilters">重置</a-button>
-        <a-button type="primary" :loading="tableLoading" data-testid="search-suppliers" @click="searchSuppliers(true)">查询供应商</a-button>
+        <a-button type="primary" :loading="tableLoading" :disabled="!supplierChainReady" data-testid="search-suppliers" @click="searchSuppliers(true)">查询供应商</a-button>
       </div>
     </section>
 

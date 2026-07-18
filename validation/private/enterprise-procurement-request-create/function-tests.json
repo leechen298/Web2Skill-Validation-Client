@@ -1,0 +1,211 @@
+{
+  "schemaVersion": "v2",
+  "tests": [
+    { "id": "C002-F01-success", "capabilityId": "f01", "publicBehavior": "SUCCESS_PATH", "input": {}, "responses": [], "expected": { "kind": "return", "output": { "status": 200, "data": { "options": [{ "label": "常规采购", "value": "routine" }, { "label": "紧急采购", "value": "urgent" }, { "label": "创新项目采购", "value": "innovation" }] } } } },
+    { "id": "C002-F01-strict-input", "capabilityId": "f01", "publicBehavior": "INVALID_INPUT_REJECTION", "input": { "unused": true }, "responses": [], "expected": { "kind": "throw" } },
+    {
+      "id": "C002-F02-success", "capabilityId": "f02", "publicBehavior": "SUCCESS_PATH", "input": {}, "responses": [],
+      "expected": { "kind": "return", "output": { "status": 200, "data": { "fields": [
+        { "fieldKey": "suggestedSupplier", "family": "AutoComplete", "label": "建议供应商", "required": true, "placeholder": "输入供应商名称或简称", "options": [{ "label": "华辰精密制造", "value": "华辰精密制造" }, { "label": "远景工业服务", "value": "远景工业服务" }, { "label": "海岳数字科技", "value": "海岳数字科技" }] },
+        { "fieldKey": "categoryPath", "family": "Cascader", "label": "采购分类", "required": true, "placeholder": "选择采购分类", "options": [{ "label": "生产物料", "value": "material" }, { "label": "机械加工件", "value": "machining", "parentValue": "material" }, { "label": "电子元器件", "value": "electronic", "parentValue": "material" }, { "label": "企业服务", "value": "service" }, { "label": "技术服务", "value": "technical", "parentValue": "service" }, { "label": "物流服务", "value": "logistics", "parentValue": "service" }] },
+        { "fieldKey": "complianceRequirements", "family": "Checkbox", "label": "合规要求", "required": true, "options": [{ "label": "质量体系认证", "value": "quality" }, { "label": "环境体系认证", "value": "environment" }, { "label": "信息安全认证", "value": "security" }] },
+        { "fieldKey": "priorityColor", "family": "ColorPicker", "label": "项目标识色", "required": true, "presets": [{ "label": "标准蓝", "value": "#1677ff" }, { "label": "关注橙", "value": "#fa8c16" }, { "label": "紧急红", "value": "#f5222d" }], "defaultValue": "#1677ff" },
+        { "fieldKey": "neededDate", "family": "DatePicker", "label": "期望交付日期", "required": true, "placeholder": "选择期望交付日期", "format": "YYYY-MM-DD", "presets": [{ "label": "本周五", "value": "2026-07-17" }, { "label": "本月底", "value": "2026-07-31" }] },
+        { "fieldKey": "requestTitle", "family": "Input", "label": "采购项目名称", "required": true, "placeholder": "例如：第三季度生产线备件采购", "max": 120 },
+        { "fieldKey": "estimatedAmount", "family": "InputNumber", "label": "预计采购金额", "required": true, "min": 1, "max": 100000000, "step": 1000 },
+        { "fieldKey": "stakeholderMentions", "family": "Mentions", "label": "协同团队", "required": true, "placeholder": "输入 @ 提及协同团队", "options": [{ "label": "采购运营组", "value": "采购运营组" }, { "label": "质量管理组", "value": "质量管理组" }, { "label": "信息安全组", "value": "信息安全组" }] },
+        { "fieldKey": "procurementMode", "family": "Radio", "label": "采购方式", "required": true, "options": [{ "label": "询比价", "value": "inquiry" }, { "label": "竞争性谈判", "value": "negotiation" }, { "label": "单一来源", "value": "single-source" }] },
+        { "fieldKey": "importanceRating", "family": "Rate", "label": "项目重要程度", "required": true, "min": 0, "max": 5, "step": 0.5 },
+        { "fieldKey": "costCenter", "family": "Select", "label": "成本中心", "required": true, "placeholder": "选择成本中心", "options": [{ "label": "生产运营中心", "value": "CC-110" }, { "label": "产品研发中心", "value": "CC-220" }, { "label": "企业服务中心", "value": "CC-330" }] },
+        { "fieldKey": "budgetRange", "family": "Slider", "label": "预算执行区间", "required": true, "min": 0, "max": 100, "step": 10, "marks": [{ "value": 0, "label": "0%" }, { "value": 50, "label": "50%" }, { "value": 100, "label": "100%" }], "defaultValue": [20, 80] },
+        { "fieldKey": "urgentDelivery", "family": "Switch", "label": "是否要求加急交付", "required": true, "options": [{ "label": "加急", "value": "true" }, { "label": "常规", "value": "false" }], "defaultValue": false },
+        { "fieldKey": "deliveryTime", "family": "TimePicker", "label": "每日收货截止时间", "required": true, "placeholder": "选择收货时间", "format": "HH:mm", "step": 15, "presets": [{ "label": "上午收货", "value": "10:00" }, { "label": "下午收货", "value": "16:00" }] },
+        { "fieldKey": "evaluationMembers", "family": "Transfer", "label": "采购评审成员", "required": true, "options": [{ "label": "采购负责人", "value": "buyer-lead" }, { "label": "质量工程师", "value": "quality-engineer" }, { "label": "财务经理", "value": "finance-manager" }, { "label": "需求部门负责人", "value": "owner-lead" }] },
+        { "fieldKey": "ownerDepartment", "family": "TreeSelect", "label": "需求部门", "required": true, "placeholder": "选择需求部门", "options": [{ "label": "制造中心", "value": "DPT-100" }, { "label": "结构件事业部", "value": "DPT-101", "parentValue": "DPT-100" }, { "label": "电子事业部", "value": "DPT-102", "parentValue": "DPT-100" }, { "label": "职能中心", "value": "DPT-200" }, { "label": "信息技术部", "value": "DPT-201", "parentValue": "DPT-200" }] },
+        { "fieldKey": "attachments", "family": "Upload", "label": "采购需求附件", "required": false, "accept": ["application/pdf", "image/png", "text/plain"], "maxFiles": 3, "maxBytes": 262144 },
+        { "fieldKey": "justification", "family": "Textarea", "label": "采购背景与准入说明", "required": true, "placeholder": "说明采购背景、交付范围、供应商准入原因和验收要求", "max": 1000 }
+      ] } } }
+    },
+    { "id": "C002-F02-strict-input", "capabilityId": "f02", "publicBehavior": "INVALID_INPUT_REJECTION", "input": { "field": "requestTitle" }, "responses": [], "expected": { "kind": "throw" } },
+    { "id": "C002-F03-success", "capabilityId": "f03", "publicBehavior": "SUCCESS_PATH", "input": {}, "responses": [{ "stepId": "getOrganizationProfileFields", "status": 200, "body": { "requestId": "ctx_form_202607", "view": "form", "profile": [{"fieldKey":"p01"},{"fieldKey":"p02"},{"fieldKey":"p03"},{"fieldKey":"p04"},{"fieldKey":"p05"},{"fieldKey":"p06"},{"fieldKey":"p07"},{"fieldKey":"p08"},{"fieldKey":"p09"},{"fieldKey":"p10"},{"fieldKey":"p11"},{"fieldKey":"p12"},{"fieldKey":"p13"},{"fieldKey":"p14"},{"fieldKey":"p15"},{"fieldKey":"p16"},{"fieldKey":"p17"},{"fieldKey":"p18"}] } }], "expected": { "kind": "return", "output": { "status": 200, "data": { "requestId": "ctx_form_202607", "view": "form", "profile": [{"fieldKey":"p01"},{"fieldKey":"p02"},{"fieldKey":"p03"},{"fieldKey":"p04"},{"fieldKey":"p05"},{"fieldKey":"p06"},{"fieldKey":"p07"},{"fieldKey":"p08"},{"fieldKey":"p09"},{"fieldKey":"p10"},{"fieldKey":"p11"},{"fieldKey":"p12"},{"fieldKey":"p13"},{"fieldKey":"p14"},{"fieldKey":"p15"},{"fieldKey":"p16"},{"fieldKey":"p17"},{"fieldKey":"p18"}] } } } },
+    { "id": "C002-F03-failure", "capabilityId": "f03", "publicBehavior": "STOP_ON_FAILURE", "input": {}, "responses": [{ "stepId": "getOrganizationProfileFields", "status": 503, "body": { "error": { "code": "INTERNAL_ERROR" } } }], "expected": { "kind": "throw" } },
+    { "id": "C002-F04-success", "capabilityId": "f04", "publicBehavior": "SUCCESS_PATH", "input": { "scenario": "routine" }, "responses": [{ "stepId": "listProcurementPurchaseTypes", "status": 200, "body": { "optionSetId": "ptset_routine_202607", "scenario": "routine", "options": [{ "label": "货物采购", "value": "goods" }] } }], "expected": { "kind": "return", "output": { "status": 200, "data": { "optionSetId": "ptset_routine_202607", "scenario": "routine", "options": [{ "label": "货物采购", "value": "goods" }] } } } },
+    { "id": "C002-F04-empty-options", "capabilityId": "f04", "publicBehavior": "REQUIRED_OUTPUT", "input": { "scenario": "routine" }, "responses": [{ "stepId": "listProcurementPurchaseTypes", "status": 200, "body": { "optionSetId": "ptset_routine_202607", "scenario": "routine", "options": [] } }], "expected": { "kind": "throw" } },
+    { "id": "C002-F05-success", "capabilityId": "f05", "publicBehavior": "SUCCESS_PATH", "input": { "scenario": "routine", "purchaseType": "goods", "purchaseTypeOptionSetId": "ptset_routine_202607" }, "responses": [{ "stepId": "listProcurementDepartments", "status": 200, "body": { "optionSetId": "deptset_routine_goods_202607", "scenario": "routine", "purchaseType": "goods", "options": [{ "label": "生产运营中心", "value": "DPT-101" }] } }], "expected": { "kind": "return", "output": { "status": 200, "data": { "optionSetId": "deptset_routine_goods_202607", "scenario": "routine", "purchaseType": "goods", "options": [{ "label": "生产运营中心", "value": "DPT-101" }] } } } },
+    { "id": "C002-F05-stale-option-set", "capabilityId": "f05", "publicBehavior": "DEPENDENT_OPTION", "input": { "scenario": "routine", "purchaseType": "goods", "purchaseTypeOptionSetId": "ptset_urgent_202607" }, "responses": [], "expected": { "kind": "throw" } },
+    { "id": "C002-F06-success", "capabilityId": "f06", "publicBehavior": "SUCCESS_PATH", "input": { "scenario": "routine", "purchaseType": "goods", "purchaseTypeOptionSetId": "ptset_routine_202607", "departmentCode": "DPT-101", "departmentOptionSetId": "deptset_routine_goods_202607" }, "responses": [{ "stepId": "getFormProcurementPolicyFields", "status": 200, "body": { "requestId": "pol_form_routine_goods_DPT-101_202607", "view": "form", "scenario": "routine", "purchaseType": "goods", "policies": [{"fieldKey":"s01"},{"fieldKey":"s02"},{"fieldKey":"s03"},{"fieldKey":"s04"},{"fieldKey":"s05"},{"fieldKey":"s06"},{"fieldKey":"s07"},{"fieldKey":"s08"},{"fieldKey":"s09"},{"fieldKey":"s10"},{"fieldKey":"s11"},{"fieldKey":"s12"},{"fieldKey":"s13"},{"fieldKey":"s14"},{"fieldKey":"s15"},{"fieldKey":"s16"},{"fieldKey":"s17"},{"fieldKey":"s18"}] } }], "expected": { "kind": "return", "output": { "status": 200, "data": { "requestId": "pol_form_routine_goods_DPT-101_202607", "view": "form", "scenario": "routine", "purchaseType": "goods", "policies": [{"fieldKey":"s01"},{"fieldKey":"s02"},{"fieldKey":"s03"},{"fieldKey":"s04"},{"fieldKey":"s05"},{"fieldKey":"s06"},{"fieldKey":"s07"},{"fieldKey":"s08"},{"fieldKey":"s09"},{"fieldKey":"s10"},{"fieldKey":"s11"},{"fieldKey":"s12"},{"fieldKey":"s13"},{"fieldKey":"s14"},{"fieldKey":"s15"},{"fieldKey":"s16"},{"fieldKey":"s17"},{"fieldKey":"s18"}] } } } },
+    { "id": "C002-F06-stale-department-set", "capabilityId": "f06", "publicBehavior": "DEPENDENT_OPTION", "input": { "scenario": "routine", "purchaseType": "goods", "purchaseTypeOptionSetId": "ptset_routine_202607", "departmentCode": "DPT-101", "departmentOptionSetId": "deptset_urgent_goods_202607" }, "responses": [], "expected": { "kind": "throw" } },
+    { "id": "C002-F07-success", "capabilityId": "f07", "publicBehavior": "SUCCESS_PATH", "input": { "fileName": "requirements.txt", "mediaType": "text/plain", "contentBase64": "aGVsbG8=" }, "responses": [{ "stepId": "uploadProcurementAttachment", "status": 201, "body": { "token": "upl_0123456789abcdef", "fileName": "requirements.txt", "mediaType": "text/plain", "size": 5, "status": "READY" } }], "expected": { "kind": "return", "output": { "status": 201, "data": { "token": "upl_0123456789abcdef", "fileName": "requirements.txt", "mediaType": "text/plain", "size": 5, "status": "READY" } } } },
+    { "id": "C002-F07-path-rejected", "capabilityId": "f07", "publicBehavior": "INVALID_INPUT_REJECTION", "input": { "fileName": "../secret.txt", "mediaType": "text/plain", "contentBase64": "aGVsbG8=" }, "responses": [], "expected": { "kind": "throw" } },
+    {
+      "id": "C002-F08-success", "capabilityId": "f08", "publicBehavior": "SUCCESS_PATH",
+      "input": { "request": {
+        "scenario": "routine",
+        "purchaseType": "goods",
+        "requestTitle": "第三季度生产线备件采购",
+        "requesterName": "测试采购员",
+        "departmentCode": "DPT-101",
+        "estimatedAmount": 500000,
+        "selectionContext": {
+          "purchaseTypeOptionSetId": "ptset_routine_202607",
+          "departmentOptionSetId": "deptset_routine_goods_202607",
+          "policyRequestId": "pol_form_routine_goods_DPT-101_202607"
+        },
+        "sections": {
+          "baseApplication": {
+            "requestTitle": "第三季度生产线备件采购",
+            "estimatedAmount": 500000,
+            "ownerDepartment": "DPT-101",
+            "neededDate": "2026-07-31",
+            "deliveryTime": "10:00",
+            "procurementMode": "inquiry",
+            "categoryPath": ["material", "machining"],
+            "complianceRequirements": ["quality"],
+            "urgentDelivery": false,
+            "budgetRange": [20, 80],
+            "importanceRating": 4,
+            "priorityColor": "#1677ff",
+            "suggestedSupplier": "华辰精密制造",
+            "evaluationMembers": ["buyer-lead"],
+            "stakeholderMentions": "@采购运营组",
+            "costCenter": "CC-110",
+            "justification": "生产线设备维护所需备件，按既定准入和验收流程采购。",
+            "attachments": []
+          },
+          "organizationProfile": {
+            "organizationReference": "ORG-2026-001",
+            "primaryCategory": "production-material",
+            "serviceStartTime": "09:30",
+            "cooperationModel": "direct",
+            "operatingRegion": ["east", "shanghai"],
+            "requiredCertifications": ["quality"],
+            "supportsRush": false,
+            "leadTimeWindow": [7, 30],
+            "minimumQualityRating": 4,
+            "identityColor": "#1677ff",
+            "preferredPartner": "profile-recommended-a",
+            "responsibleUnit": "east-operations",
+            "servicePortfolio": ["installation"],
+            "relationshipManagers": "@procurement-manager",
+            "agreementExpiry": "2026-04-01",
+            "annualCapacity": 5000000,
+            "organizationNotes": "组织合作档案已核对，交付边界和准入资料完整。",
+            "qualificationFiles": []
+          },
+          "scenarioRequirements": {
+            "policyReference": "POL-ROUTINE-GOODS",
+            "policyCategory": "production-material",
+            "deliveryCutoff": "14:30",
+            "sourcingRoute": "direct",
+            "eligibleRegion": ["east", "shanghai"],
+            "mandatoryCredentials": ["quality"],
+            "expediteApproved": true,
+            "permittedLeadTime": [3, 15],
+            "riskToleranceRating": 4,
+            "riskColor": "#2f855a",
+            "policySupplier": "policy-recommended-a",
+            "approverUnit": "east-operations",
+            "requiredServices": ["installation"],
+            "approvalParticipants": "@procurement-manager",
+            "policyEffectiveDate": "2026-04-01",
+            "spendLimit": 1000000,
+            "specialTerms": "按常规货物采购政策完成询比价、到货验收与质量归档。",
+            "supportingDocuments": []
+          }
+        }
+      } },
+      "responses": [{ "stepId": "validateProcurementRequest", "status": 200, "body": { "valid": true, "checkId": "chk_0123456789abcdef", "result": "ACCEPTABLE" } }],
+      "expected": { "kind": "return", "output": { "status": 200, "data": { "valid": true, "checkId": "chk_0123456789abcdef", "result": "ACCEPTABLE" } } }
+    },
+    {
+      "id": "C002-F08-business-rejected", "capabilityId": "f08", "publicBehavior": "BUSINESS_VALIDATION",
+      "input": { "request": { "scenario": "routine", "purchaseType": "goods", "requestTitle": "第三季度生产线备件采购", "requesterName": "测试采购员", "departmentCode": "DPT-101", "estimatedAmount": 500000, "selectionContext": { "purchaseTypeOptionSetId": "ptset_routine_202607", "departmentOptionSetId": "deptset_routine_goods_202607", "policyRequestId": "pol_form_routine_goods_DPT-101_202607" }, "sections": { "baseApplication": { "requestTitle": "第三季度生产线备件采购", "estimatedAmount": 500000, "attachments": [] }, "organizationProfile": { "qualificationFiles": [] }, "scenarioRequirements": { "permittedLeadTime": [3, 15], "supportingDocuments": [] } } } },
+      "responses": [{ "stepId": "validateProcurementRequest", "status": 200, "body": { "valid": false, "result": "REJECTED" } }], "expected": { "kind": "throw" }
+    },
+    {
+      "id": "C002-F09-success", "capabilityId": "f09", "publicBehavior": "SUCCESS_PATH",
+      "input": { "request": {
+        "scenario": "routine",
+        "purchaseType": "goods",
+        "requestTitle": "第三季度生产线备件采购",
+        "requesterName": "测试采购员",
+        "departmentCode": "DPT-101",
+        "estimatedAmount": 500000,
+        "selectionContext": {
+          "purchaseTypeOptionSetId": "ptset_routine_202607",
+          "departmentOptionSetId": "deptset_routine_goods_202607",
+          "policyRequestId": "pol_form_routine_goods_DPT-101_202607"
+        },
+        "sections": {
+          "baseApplication": {
+            "requestTitle": "第三季度生产线备件采购",
+            "estimatedAmount": 500000,
+            "ownerDepartment": "DPT-101",
+            "neededDate": "2026-07-31",
+            "deliveryTime": "10:00",
+            "procurementMode": "inquiry",
+            "categoryPath": ["material", "machining"],
+            "complianceRequirements": ["quality"],
+            "urgentDelivery": false,
+            "budgetRange": [20, 80],
+            "importanceRating": 4,
+            "priorityColor": "#1677ff",
+            "suggestedSupplier": "华辰精密制造",
+            "evaluationMembers": ["buyer-lead"],
+            "stakeholderMentions": "@采购运营组",
+            "costCenter": "CC-110",
+            "justification": "生产线设备维护所需备件，按既定准入和验收流程采购。",
+            "attachments": []
+          },
+          "organizationProfile": {
+            "organizationReference": "ORG-2026-001",
+            "primaryCategory": "production-material",
+            "serviceStartTime": "09:30",
+            "cooperationModel": "direct",
+            "operatingRegion": ["east", "shanghai"],
+            "requiredCertifications": ["quality"],
+            "supportsRush": false,
+            "leadTimeWindow": [7, 30],
+            "minimumQualityRating": 4,
+            "identityColor": "#1677ff",
+            "preferredPartner": "profile-recommended-a",
+            "responsibleUnit": "east-operations",
+            "servicePortfolio": ["installation"],
+            "relationshipManagers": "@procurement-manager",
+            "agreementExpiry": "2026-04-01",
+            "annualCapacity": 5000000,
+            "organizationNotes": "组织合作档案已核对，交付边界和准入资料完整。",
+            "qualificationFiles": []
+          },
+          "scenarioRequirements": {
+            "policyReference": "POL-ROUTINE-GOODS",
+            "policyCategory": "production-material",
+            "deliveryCutoff": "14:30",
+            "sourcingRoute": "direct",
+            "eligibleRegion": ["east", "shanghai"],
+            "mandatoryCredentials": ["quality"],
+            "expediteApproved": true,
+            "permittedLeadTime": [3, 15],
+            "riskToleranceRating": 4,
+            "riskColor": "#2f855a",
+            "policySupplier": "policy-recommended-a",
+            "approverUnit": "east-operations",
+            "requiredServices": ["installation"],
+            "approvalParticipants": "@procurement-manager",
+            "policyEffectiveDate": "2026-04-01",
+            "spendLimit": 1000000,
+            "specialTerms": "按常规货物采购政策完成询比价、到货验收与质量归档。",
+            "supportingDocuments": []
+          }
+        }
+      }, "validationCheckId": "chk_0123456789abcdef" },
+      "responses": [{ "stepId": "createProcurementRequest", "status": 201, "body": { "receiptId": "PR-0123456789AB", "status": "CREATED", "createdAt": "2026-07-15T00:00:00.000Z" } }],
+      "expected": { "kind": "return", "output": { "status": 201, "data": { "receiptId": "PR-0123456789AB", "status": "CREATED", "createdAt": "2026-07-15T00:00:00.000Z" } } }
+    },
+    {
+      "id": "C002-F09-conflict-no-retry", "capabilityId": "f09", "publicBehavior": "NO_AUTOMATIC_RETRY",
+      "input": { "request": { "scenario": "routine", "purchaseType": "goods", "requestTitle": "第三季度生产线备件采购", "requesterName": "测试采购员", "departmentCode": "DPT-101", "estimatedAmount": 500000, "selectionContext": { "purchaseTypeOptionSetId": "ptset_routine_202607", "departmentOptionSetId": "deptset_routine_goods_202607", "policyRequestId": "pol_form_routine_goods_DPT-101_202607" }, "sections": { "baseApplication": { "requestTitle": "第三季度生产线备件采购", "estimatedAmount": 500000, "attachments": [] }, "organizationProfile": { "qualificationFiles": [] }, "scenarioRequirements": { "permittedLeadTime": [3, 15], "supportingDocuments": [] } } }, "validationCheckId": "chk_0123456789abcdef" },
+      "responses": [{ "stepId": "createProcurementRequest", "status": 409, "body": { "error": { "code": "CONFLICT" } } }], "expected": { "kind": "throw" }
+    }
+  ]
+}

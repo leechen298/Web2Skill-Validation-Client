@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "v1",
+  "recordingId": "private-procurement-form",
+  "server": {
+    "name": "enterprise-procurement-request-create",
+    "description": "采购申请发现、填写、上传、校验与受约束创建能力集合",
+    "evidenceRefs": ["private:form:capability-graph"]
+  },
+  "capabilities": [
+    {
+      "capabilityId": "f01", "toolName": "list_procurement_scenarios", "functionExport": "listProcurementScenarios", "description": "返回采购场景", "authentication": "none", "inputs": [],
+      "implementation": { "kind": "local" },
+      "successRule": { "kind": "output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["options"]], "evidenceRefs": ["private:form:scenario-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:scenario"]
+    },
+    {
+      "capabilityId": "f02", "toolName": "get_base_application_fields", "functionExport": "getBaseApplicationFields", "description": "返回本地采购申请区十八类字段元数据", "authentication": "none", "inputs": [],
+      "implementation": { "kind": "local" },
+      "successRule": { "kind": "output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["fields"]], "evidenceRefs": ["private:form:base-fields-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:base-fields"]
+    },
+    {
+      "capabilityId": "f03", "toolName": "get_organization_profile_fields", "functionExport": "getOrganizationProfileFields", "description": "读取组织合作档案十八类字段元数据", "authentication": "none", "inputs": [],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "getOrganizationProfileFields", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/workbench/context?view=form", "headers": { "accept": "application/json" }, "bindings": [], "successStatusCodes": [200], "evidenceRefs": ["private:form:bootstrap-context"] }], "outputStepId": "getOrganizationProfileFields" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["requestId"], ["view"], ["profile"]], "evidenceRefs": ["private:form:profile-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:bootstrap-context"]
+    },
+    {
+      "capabilityId": "f04", "toolName": "list_procurement_purchase_types", "functionExport": "listProcurementPurchaseTypes", "description": "按场景返回采购类型及来源标识", "authentication": "none",
+      "inputs": [{ "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:form:scenario"] }],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "listProcurementPurchaseTypes", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/procurement/options/purchase-types", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] }], "successStatusCodes": [200], "evidenceRefs": ["private:form:purchase-type-options"] }], "outputStepId": "listProcurementPurchaseTypes" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["optionSetId"], ["options"]], "evidenceRefs": ["private:form:type-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:purchase-type-options"]
+    },
+    {
+      "capabilityId": "f05", "toolName": "list_procurement_departments", "functionExport": "listProcurementDepartments", "description": "按场景和采购类型返回申请部门", "authentication": "none",
+      "inputs": [
+        { "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:form:scenario"] },
+        { "name": "purchaseType", "description": "采购类型", "type": "string", "required": true, "evidenceRefs": ["private:form:purchase-type"] },
+        { "name": "purchaseTypeOptionSetId", "description": "采购类型来源标识", "type": "string", "required": true, "evidenceRefs": ["private:form:purchase-type-options"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "listProcurementDepartments", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/procurement/options/departments", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] }, { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] }, { "source": { "kind": "input", "inputName": "purchaseTypeOptionSetId" }, "location": "query", "path": ["purchaseTypeOptionSetId"] }], "successStatusCodes": [200], "evidenceRefs": ["private:form:department-options"] }], "outputStepId": "listProcurementDepartments" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["optionSetId"], ["options"]], "evidenceRefs": ["private:form:department-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:department-options"]
+    },
+    {
+      "capabilityId": "f06", "toolName": "get_form_procurement_policy_fields", "functionExport": "getFormProcurementPolicyFields", "description": "读取与场景、类型和部门匹配的专项要求字段", "authentication": "none",
+      "inputs": [
+        { "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:form:scenario"] },
+        { "name": "purchaseType", "description": "采购类型", "type": "string", "required": true, "evidenceRefs": ["private:form:purchase-type"] },
+        { "name": "purchaseTypeOptionSetId", "description": "采购类型来源标识", "type": "string", "required": true, "evidenceRefs": ["private:form:purchase-type-options"] },
+        { "name": "departmentCode", "description": "申请部门编码", "type": "string", "required": true, "evidenceRefs": ["private:form:department"] },
+        { "name": "departmentOptionSetId", "description": "部门来源标识", "type": "string", "required": true, "evidenceRefs": ["private:form:department-options"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "getFormProcurementPolicyFields", "method": "GET", "authentication": "none", "url": "http://validation.invalid/api/procurement/policies?view=form", "headers": { "accept": "application/json" }, "bindings": [{ "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] }, { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] }, { "source": { "kind": "input", "inputName": "purchaseTypeOptionSetId" }, "location": "query", "path": ["purchaseTypeOptionSetId"] }, { "source": { "kind": "input", "inputName": "departmentCode" }, "location": "query", "path": ["departmentCode"] }, { "source": { "kind": "input", "inputName": "departmentOptionSetId" }, "location": "query", "path": ["departmentOptionSetId"] }], "successStatusCodes": [200], "evidenceRefs": ["private:form:conditional-policy"] }], "outputStepId": "getFormProcurementPolicyFields" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["requestId"], ["policies"]], "evidenceRefs": ["private:form:policy-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:conditional-policy"]
+    },
+    {
+      "capabilityId": "f07", "toolName": "upload_procurement_attachment", "functionExport": "uploadProcurementAttachment", "description": "上传一份已批准的采购附件并返回 token", "authentication": "none",
+      "inputs": [
+        { "name": "fileName", "description": "不含目录的文件名", "type": "string", "required": true, "evidenceRefs": ["private:form:upload"] },
+        { "name": "mediaType", "description": "允许的媒体类型", "type": "string", "required": true, "evidenceRefs": ["private:form:upload"] },
+        { "name": "contentBase64", "description": "文件内容的标准 base64", "type": "string", "required": true, "evidenceRefs": ["private:form:upload"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "uploadProcurementAttachment", "method": "POST", "authentication": "none", "url": "http://validation.invalid/api/uploads", "headers": { "accept": "application/json" }, "multipartFiles": [{ "fieldName": "file", "fileNameInput": "fileName", "mediaTypeInput": "mediaType", "contentBase64Input": "contentBase64" }], "bindings": [{ "source": { "kind": "input", "inputName": "fileName" }, "location": "body", "path": ["file", "fileName"] }, { "source": { "kind": "input", "inputName": "mediaType" }, "location": "body", "path": ["file", "mediaType"] }, { "source": { "kind": "input", "inputName": "contentBase64" }, "location": "body", "path": ["file", "contentBase64"] }], "successStatusCodes": [201], "evidenceRefs": ["private:form:upload"] }], "outputStepId": "uploadProcurementAttachment" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["token"], ["fileName"], ["mediaType"], ["size"], ["status"]], "evidenceRefs": ["private:form:upload-success"] },
+      "sideEffect": "create", "evidenceRefs": ["private:form:upload"]
+    },
+    {
+      "capabilityId": "f08", "toolName": "validate_procurement_request", "functionExport": "validateProcurementRequest", "description": "校验完整结构化采购申请", "authentication": "none",
+      "inputs": [{ "name": "request", "description": "完整 ProcurementRequest 领域对象", "type": "object", "required": true, "evidenceRefs": ["private:form:request"] }],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "validateProcurementRequest", "method": "POST", "authentication": "none", "url": "http://validation.invalid/api/procurement-requests/validate", "headers": { "accept": "application/json", "content-type": "application/json" }, "bodyTemplate": {}, "bindings": [{ "source": { "kind": "input", "inputName": "request" }, "location": "body", "path": ["$"] }], "successStatusCodes": [200], "evidenceRefs": ["private:form:validation"] }], "outputStepId": "validateProcurementRequest" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["valid"], ["result"], ["checkId"]], "evidenceRefs": ["private:form:validation-success"] },
+      "sideEffect": "read", "evidenceRefs": ["private:form:validation"]
+    },
+    {
+      "capabilityId": "f09", "toolName": "create_procurement_request", "functionExport": "createProcurementRequest", "description": "使用同一次校验的完整正文和 checkId 创建采购申请", "authentication": "none",
+      "inputs": [
+        { "name": "request", "description": "与校验时完全相同的 ProcurementRequest", "type": "object", "required": true, "evidenceRefs": ["private:form:request"] },
+        { "name": "validationCheckId", "description": "F08 返回且绑定该正文的 checkId", "type": "string", "required": true, "evidenceRefs": ["private:form:validation"] }
+      ],
+      "implementation": { "kind": "http", "steps": [{ "stepId": "createProcurementRequest", "method": "POST", "authentication": "none", "url": "http://validation.invalid/api/procurement-requests", "headers": { "accept": "application/json", "content-type": "application/json" }, "bodyTemplate": {}, "bindings": [{ "source": { "kind": "input", "inputName": "request" }, "location": "body", "path": ["$"] }, { "source": { "kind": "input", "inputName": "validationCheckId" }, "location": "header", "path": ["x-validation-check-id"] }], "successStatusCodes": [201], "evidenceRefs": ["private:form:create"] }], "outputStepId": "createProcurementRequest" },
+      "successRule": { "kind": "http_status_and_output", "outputRequired": true, "forbiddenOutputKeys": ["error", "failure"], "requiredOutputPaths": [["receiptId"], ["status"], ["createdAt"]], "evidenceRefs": ["private:form:create-success"] },
+      "sideEffect": "create", "evidenceRefs": ["private:form:create"]
+    }
+  ],
+  "handoffs": [
+    { "fromCapabilityId": "f04", "toCapabilityId": "f05", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "purchaseTypeOptionSetId" }], "required": true, "evidenceRefs": ["private:form:type-department-handoff"] },
+    { "fromCapabilityId": "f04", "toCapabilityId": "f06", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "purchaseTypeOptionSetId" }], "required": true, "evidenceRefs": ["private:form:type-policy-handoff"] },
+    { "fromCapabilityId": "f05", "toCapabilityId": "f06", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "departmentOptionSetId" }], "required": true, "evidenceRefs": ["private:form:department-policy-handoff"] },
+    { "fromCapabilityId": "f08", "toCapabilityId": "f09", "mappings": [{ "sourcePath": ["checkId"], "targetInput": "validationCheckId" }], "required": true, "evidenceRefs": ["private:form:validate-create-handoff"] }
+  ]
+}

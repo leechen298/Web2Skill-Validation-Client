@@ -1,7 +1,17 @@
 {
-  "schemaVersion": "v1",
+  "schemaVersion": "v2",
   "transport": "stdio",
-  "toolName": "create_procurement_request",
-  "sideEffect": "create",
-  "authentication": "none"
+  "allowedRuntimeOrigins": ["http://127.0.0.1:4391"],
+  "documentationLanguage": "zh-CN",
+  "tools": [
+    { "capabilityId": "f01", "toolName": "list_procurement_scenarios", "functionExport": "listProcurementScenarios", "attachmentCount": 0 },
+    { "capabilityId": "f02", "toolName": "get_base_application_fields", "functionExport": "getBaseApplicationFields", "attachmentCount": 0 },
+    { "capabilityId": "f03", "toolName": "get_organization_profile_fields", "functionExport": "getOrganizationProfileFields", "attachmentCount": 0 },
+    { "capabilityId": "f04", "toolName": "list_procurement_purchase_types", "functionExport": "listProcurementPurchaseTypes", "attachmentCount": 0 },
+    { "capabilityId": "f05", "toolName": "list_procurement_departments", "functionExport": "listProcurementDepartments", "attachmentCount": 0 },
+    { "capabilityId": "f06", "toolName": "get_form_procurement_policy_fields", "functionExport": "getFormProcurementPolicyFields", "attachmentCount": 0 },
+    { "capabilityId": "f07", "toolName": "upload_procurement_attachment", "functionExport": "uploadProcurementAttachment", "attachmentCount": 1 },
+    { "capabilityId": "f08", "toolName": "validate_procurement_request", "functionExport": "validateProcurementRequest", "attachmentCount": 0 },
+    { "capabilityId": "f09", "toolName": "create_procurement_request", "functionExport": "createProcurementRequest", "attachmentCount": 0 }
+  ]
 }
