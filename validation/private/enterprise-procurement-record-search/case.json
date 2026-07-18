@@ -1,6 +1,7 @@
 {
   "schemaVersion": "v1",
   "alias": "C001",
+  "route": "/table",
   "privateName": "企业供应商目录与准入状态查询",
   "businessDomain": "企业间接采购与供应商治理",
   "expectedProvenance": [
@@ -30,6 +31,7 @@
     "function-core/index.mjs",
     "mcp-tool/index.mjs",
     "MCP.zh-CN.md",
+    "PAGE.md",
     "SKILL.md",
     "capability-draft.json",
     "preflight-report.json",

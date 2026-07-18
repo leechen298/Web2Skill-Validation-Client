@@ -19,8 +19,9 @@
 - `case.json`：Case 身份、来源和必需产物边界；
 - `capability-bundle.json`：页面能力清单、每项 local/http 实现事实、跨 Tool handoff、副作用和成功规则；
 - `function-core/index.mjs`：每个 Tool 对应一个具名、可独立执行的基准 Function；
-- `mcp-tool/config.json` 与 `mcp-tool/index.mjs`：一个 stdio MCP Server 的完整 `tools[]` 基准；
-- `MCP.zh-CN.md`：供人工逐工具审核的中文 MCP 契约文档；
+- `mcp-tool/config.json` 与 `mcp-tool/index.mjs`：一个 stdio MCP Server 的完整 `tools[]` 基准；每个 Tool 必须按 MCP `2025-11-25` 通过 `tools/list` 暴露 `title/description/inputSchema/outputSchema/annotations`；
+- `MCP.zh-CN.md`：供人工逐工具审核的完整中文调用手册，是协议元数据的详细镜像，不能替代 `tools/list` 自描述；
+- `PAGE.md`：供 Agent 理解页面定位、用户目标、页面区域、动态依赖、能力边界和副作用的中文页面介绍；它不替代 MCP 调用手册或 Skill；
 - `SKILL.md`：允许 Agent 自由组合 Tool 的中文指导型 Skill；
 - `workflow.json`：只有存在硬顺序、安全或副作用子图时才出现，且必须声明实际 enforcement owner；
 - `assertions.json`：只由本地评估器读取的语义和安全断言；
@@ -30,7 +31,7 @@
 
 人工审核必须先依据 `validation/private/EXPECTED.zh-CN.md` 判断能力暴露决策、最终 MCP Tools、Skill 和可选 Workflow 是否可用，再检查 capability bundle、逐 Function 和证据链。机器指标通过不自动替代人工签字；尤其 AST 静态契约通过不得表述成候选 MCP 已由 Validation Client 独立运行成功。
 
-私有基准自身必须先通过 JSON/Schema 解析、每项 Function 的全套模拟向量，以及参考 MCP 的直接入口 stdio 精确 tools/list / 逐 Tool 有效 dry-run / 非法输入拒绝。Function、MCP、Skill 和 Workflow 的能力集合、输入、输出、副作用、handoff 与确认 owner 必须一致；任一参考执行物不可运行时整项为 `INVALID_BASELINE`，不能拿它评价候选。
+私有基准自身必须先通过 JSON/Schema 解析、页面介绍结构与能力覆盖、每项 Function 的全套模拟向量，以及参考 MCP 的直接入口 stdio 精确 tools/list / Tool 元数据 / 逐 Tool 有效 dry-run / 非法输入 Tool Execution Error。Page Context、Function、MCP、Skill 和 Workflow 的能力集合、输入、输出、副作用、handoff 与确认 owner 必须一致；任一参考执行物不可运行时整项为 `INVALID_BASELINE`，不能拿它评价候选。
 
 基线状态依次为 `DRAFT -> VALID_BASELINE -> CANDIDATE_TESTED`。被产品定义取代的旧基线进入 `SUPERSEDED_PENDING_REBASE`，CLI 必须失败关闭为 `INVALID_BASELINE`；此时候选是 `NOT_EVALUATED`，不是候选实现失败。2026-07-16 的单 Tool C001/C002 基线属于这一状态。
 
@@ -48,9 +49,10 @@ pnpm validate -- --case <private-case-name> --candidate <export-directory> --out
 - 拒绝 symlink、设备文件和 socket；
 - 限制文件总数、单文件大小和总大小；
 - 只解析允许的 JSON/Markdown/JavaScript 文件；
-- 候选 Functions 和 MCP 只能执行从 `SafeCandidate` 字节物化出的临时快照；隔离子进程禁止真实网络、文件写入、子进程和 Worker，Function 只接收私有 mock，MCP 只允许 dry-run；MCP probe 要求 `tools/list` 与能力包精确一致，并逐 Tool 验证 direct arguments、policy/operation summary 和非法输入拒绝；
+- 候选 Functions 和 MCP 只能执行从 `SafeCandidate` 字节物化出的临时快照；隔离子进程禁止真实网络、文件写入、子进程和 Worker，Function 只接收私有 mock，MCP 只允许 dry-run；MCP probe 要求 `tools/list` 与能力包精确一致，逐 Tool 验证 title/description、闭集 inputSchema、outputSchema、annotations、direct arguments、policy/operation summary，并要求非法参数以 `isError=true` 拒绝；
 - Function runner 除逐 capability 声明式成功/失败向量外，还从成功向量为每个 HTTP step 自动派生代表性非允许状态、网络拒绝和必需输出缺失/null/空父对象矩阵；local capability 必须以零 HTTP 通过；写 Tool 必须证明失败立即停止且不自动重试；
 - 对候选 Function、MCP、Skill 和可选 Workflow 先执行 AST/Schema 静态契约校验，包括具名 Function 映射、本地 import 可解析、逐 Tool 输入 Schema、dry-run 在真实执行前短路、Skill 的多 Tool 路由，以及 Workflow guard 的实际执行层；
+- 对候选 `PAGE.md` 校验中文 frontmatter、详细页面描述、必需语义章节、全部 Tool 的页面级关联和副作用/边界说明；不要求与私有基线逐字相同；
 - 不把候选内容写入日志或异常消息。
 
 ## 本地比对输出

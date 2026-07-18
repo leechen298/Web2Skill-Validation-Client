@@ -4,14 +4,14 @@
 
 ## 1. 当前基线状态
 
-当前状态：`SUPERSEDED_PENDING_REBASE（2026-07-17）`。
+当前状态：`REFERENCE_SELF_CHECK_PASSED / CANDIDATE_NOT_EVALUATED（2026-07-17）`。
 
 2026-07-16 的 C001/C002 `PASS / 100` 针对的是已经废止的“一个页面对应一个编排型 MCP Tool”基线：C001 把 8 个页面步骤藏进 `search_supplier_catalog`，C002 把 6 个页面步骤藏进 `create_procurement_request`。它们在 MCP 协议上可运行，但不符合 Web2Skill 提取、独立暴露和重新组合页面能力的产品目标。
 
-在本文件规定的多能力 Golden、Function、MCP、Skill、Workflow、fixture、evaluator 和真实 Agent 验证全部通过前：
+本文件规定的多能力 Golden、Page Context、Function、MCP、Skill、Workflow、fixture 和 evaluator 已完成参考端自校验，因此旧基线替换工作已经结束；但真实 Web2Skill 新候选尚未评估。当前口径为：
 
 - 旧结果只作为历史证据，不计入当前完成状态；
-- CLI 必须把尚未完成自校验的私有答案视为 `INVALID_BASELINE`；
+- 参考端状态为 `REFERENCE_SELF_CHECK_PASSED`，不再使用 `SUPERSEDED_PENDING_REBASE`；
 - Web2Skill 候选状态是 `NOT_EVALUATED`，不是候选 `FAIL`；
 - 不得再次宣称 C001/C002 `PASS` 或 `100`。
 
@@ -21,6 +21,7 @@
 
 ```text
 页面公开业务证据
+  -> PAGE.md（页面级业务理解）
   -> capability-bundle.json（能力图）
   -> 逐 Tool Function（实现）
   -> 一个 MCP Server 的 tools[]（独立暴露）
@@ -35,6 +36,7 @@
 - MCP Server 是一组 Tools 的承载进程；
 - MCP Tool 是 Agent 可独立发现和调用、具有稳定业务语义的能力；
 - Function 是 Tool 的代码实现入口；每个 Tool 必须映射一个可独立测试的具名 Function；
+- Page Context 是 `PAGE.md` 中面向 Agent 的页面级业务介绍，说明页面定位、用户目标、区域、动态依赖、副作用和边界；
 - Skill 是指导性任务知识，Agent 可以根据用户目标跳过、补充或重新组合 Tool；
 - Workflow 是必须由 Host、runtime、Function 或目标 API 强制执行的因果、安全或副作用约束。
 
@@ -42,13 +44,14 @@ Tool 不是按内部函数或请求数量机械划分。`readJson`、Header 构�
 
 ## 3. 通用人工审核顺序
 
-1. 先核对页面候选能力是否都有 `Tool / Resource / Schema / 不暴露` 决策和理由。
-2. 核对 `capability-bundle.json` 的能力集合、local/http 类型与 handoff。
-3. 核对每个 Tool 是否有一个具名 Function、独立输入输出和成功/失败向量。
-4. 真实启动 MCP，确认 `tools/list` 是精确完整集合，无缺失、重复或额外大 Tool；逐 Tool 进行 direct-arguments dry-run 和非法输入拒绝。
-5. 核对中文 `MCP.zh-CN.md` 与中文 `SKILL.md`；Skill 必须支持最小调用与自由组合，不能退化成固定大流程。
-6. 若存在 `workflow.json`，核对每项 guard 的 enforcement owner 和可执行证据；只有文案没有门禁不得通过。
-7. 最后核对 evidence、preflight、approval、live verification 和 manifest 的来源及 hash 绑定。
+1. 先核对中文 `PAGE.md` 是否能让 Agent 独立理解页面定位、用户目标、页面区域、动态依赖、可用能力、副作用、边界与推荐起点；只写标题、路由或控件清单不得通过。
+2. 核对页面候选能力是否都有 `Tool / Resource / Schema / 不暴露` 决策和理由。
+3. 核对 `capability-bundle.json` 的能力集合、local/http 类型与 handoff。
+4. 核对每个 Tool 是否有一个具名 Function、独立输入输出和成功/失败向量。
+5. 真实启动 MCP，确认 `tools/list` 是精确完整集合，无缺失、重复或额外大 Tool；每项 title 必须包含足以跨 Server 消歧的业务域和动作，description 必须写清业务对象、调用时机、关键输入、核心输出/handoff、HTTP 或副作用；同时有带字段说明的闭集 `inputSchema`、匹配 `structuredContent` 的 `outputSchema` 和准确 annotations；逐 Tool 进行 direct-arguments dry-run，非法参数必须返回 `isError=true`。
+6. 核对中文 `MCP.zh-CN.md` 与中文 `SKILL.md`；MCP 文档必须逐 Tool 写清标准调用、入参、出参、请求、错误、dry-run、handoff 和示例，并与 `tools/list` 元数据一致；Skill 必须支持最小调用与自由组合，不能退化成固定大流程。
+7. 若存在 `workflow.json`，核对每项 guard 的 enforcement owner 和可执行证据；只有文案没有门禁不得通过。
+8. 最后核对 evidence、preflight、approval、live verification 和 manifest 的来源及 hash 绑定。
 
 代码格式、变量名和描述措辞可以不同；Tool 集合、业务语义、输入输出、副作用、handoff、失败停止和安全约束不能改变。
 
@@ -196,7 +199,7 @@ Workflow JSON、Function 私有向量、MCP annotations、Skill 失败处理和�
 | --- | --- | --- |
 | 能力包 Schema 与 handoff | 确定性解析和集合比较 | 仍需判断能力边界是否具有业务意义 |
 | Function | 逐 capability 隔离向量、精确 HTTP mock、local 零请求 | 证明 Function 行为，不证明真实业务站点 live |
-| MCP Server | 真实 stdio initialize、精确 tools/list、逐 Tool dry-run/非法输入 | 证明发现与 dry-run，不产生真实副作用 |
+| MCP Server | 真实 stdio initialize、精确 tools/list、标准 Tool 元数据、逐 Tool dry-run/非法输入 `isError=true` | 证明 Agent 实际可发现的说明和 dry-run，不产生真实副作用 |
 | Skill | 多 Tool 引用、章节和安全静态契约 | 仍需人工判断陌生 Agent 是否能自由组合 |
 | Workflow | Schema、binding、guard 与对应向量/门禁 | 用户确认仍由 Host 证据证明 |
 | live verification | 结构和 hash | 必须区分独立证据与候选自报 |
@@ -208,7 +211,7 @@ Workflow JSON、Function 私有向量、MCP annotations、Skill 失败处理和�
 ```text
 能力覆盖：页面候选能力是否全部有 Tool/Resource/Schema/不暴露决策及理由？
 Function：每项 Tool 是否一一映射具名 Function，并通过成功/失败向量？
-MCP Server：tools/list 是否为精确全集，是否仍有隐藏整页流程的大 Tool？
+MCP Server：tools/list 是否为精确全集，每个 Tool 是否有可用的 title/description/inputSchema/outputSchema/annotations，是否仍有隐藏整页流程的大 Tool？
 逐 Tool：输入、输出、annotations、副作用、错误和独立调用是否正确？
 Skill：是否为中文指导知识，支持最小调用与 Agent 自由组合？
 Workflow：硬顺序是否有真实 enforcement owner，而非只靠 Skill 文案？
@@ -216,4 +219,4 @@ Workflow：硬顺序是否有真实 enforcement owner，而非只靠 Skill 文�
 最终状态：旧基线、Golden 自校验、候选 fixture、真实 Web2Skill 导出分别是什么状态？
 ```
 
-只有所有必需项完成且真实 Web2Skill 新导出包通过后，才能把 Case 从 `SUPERSEDED_PENDING_REBASE` 更新为 `CANDIDATE_TESTED / PASS`。
+只有真实 Web2Skill 新导出包完成全链评估并通过后，才能把 Case 从 `CANDIDATE_NOT_EVALUATED` 更新为 `CANDIDATE_TESTED / PASS`。

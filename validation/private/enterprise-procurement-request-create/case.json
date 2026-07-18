@@ -1,6 +1,7 @@
 {
   "schemaVersion": "v1",
   "alias": "C002",
+  "route": "/form",
   "privateName": "企业采购申请创建与供应商准入校验",
   "businessDomain": "企业间接采购与供应商治理",
   "expectedProvenance": [
@@ -32,6 +33,7 @@
     "function-core/index.mjs",
     "mcp-tool/index.mjs",
     "MCP.zh-CN.md",
+    "PAGE.md",
     "SKILL.md",
     "workflow.json",
     "capability-draft.json",

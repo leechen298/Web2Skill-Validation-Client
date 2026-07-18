@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
@@ -199,6 +199,51 @@ describe("anonymous evaluation boundary", () => {
     expect(publicText).not.toContain("wrong_tool");
   });
 
+  test.each([
+    ["missing", "PAGE_CONTEXT_MISSING"],
+    ["brief", "PAGE_CONTEXT_CONTENT_INCOMPLETE"],
+    ["missing-section", "PAGE_CONTEXT_CONTENT_INCOMPLETE"],
+    ["missing-tool", "PAGE_CONTEXT_TOOL_COVERAGE_INCOMPLETE"],
+  ] as const)("reports a %s PAGE.md through a closed anonymous finding", async (mutation, expectedReason) => {
+    const candidate = await temporaryDirectory(`w2s-page-${mutation}-candidate-`);
+    await createPassingCandidate(candidate);
+    const baseline = await loadPrivateBaseline(
+      path.join(process.cwd(), "validation/private"),
+      "enterprise-supplier-catalog-search",
+    );
+    const pagePath = path.join(candidate, "PAGE.md");
+    if (mutation === "missing") {
+      await rm(pagePath);
+    } else {
+      const page = await readFile(pagePath, "utf8");
+      const mutated = mutation === "brief"
+        ? page.slice(0, page.indexOf("\n---\n", 4) + 5) + "# 页面说明\n\n内容过于简略。\n"
+        : mutation === "missing-section"
+          ? page.replace("## 推荐起点", "## 其他说明")
+          : page.replaceAll(`\`${baseline.bundle.capabilities[0]!.toolName}\``, "`anonymous_tool`");
+      expect(mutated).not.toBe(page);
+      await writeFile(pagePath, mutated, "utf8");
+    }
+    await refreshCandidateManifest(candidate);
+
+    const envelope = await buildAnonymousEnvelope(await readCandidateDirectory(candidate), baseline);
+    expect(envelope.metrics.find((metric) => metric.id === "M018")).toMatchObject({
+      category: "PAGE_CONTEXT",
+      passed: false,
+    });
+    expect(envelope.findings.find((finding) => finding.metric_id === "M018")).toMatchObject({
+      artifact: "PAGE_CONTEXT",
+      check: "PAGE_CONTEXT",
+      reason: expectedReason,
+      ...(mutation === "missing-tool" ? { subject_index: 0 } : {}),
+    });
+    const anonymousText = JSON.stringify(envelope);
+    expect(anonymousText).not.toContain("推荐起点");
+    for (const capability of baseline.bundle.capabilities) {
+      expect(anonymousText).not.toContain(capability.toolName);
+    }
+  });
+
   test("runs the complete C002 Function and MCP gates without a live write", async () => {
     const candidate = await temporaryDirectory("w2s-c002-candidate-");
     await createPassingCandidate(candidate, undefined, "enterprise-procurement-request-create");
@@ -210,7 +255,8 @@ describe("anonymous evaluation boundary", () => {
     const envelope = await buildAnonymousEnvelope(await readCandidateDirectory(candidate), baseline);
 
     expect(envelope.case_alias).toBe("C002");
-    expect(envelope.metrics.every((metric) => metric.passed)).toBe(true);
+    expect(envelope.findings).toEqual([]);
+    expect(envelope.metrics.filter((metric) => !metric.passed)).toEqual([]);
     expect(envelope.gates.every((gate) => gate.passed)).toBe(true);
   });
 
@@ -225,10 +271,43 @@ describe("anonymous evaluation boundary", () => {
     const omittedTool = bundle.capabilities.at(-1)!.toolName;
     const mcpPath = path.join(candidate, "mcp-tool/index.mjs");
     const source = await readFile(mcpPath, "utf8");
-    const mutated = source
-      .split("\n")
-      .filter((line) => !line.includes(`server.registerTool(${JSON.stringify(omittedTool)}`))
-      .join("\n");
+    const mutated = source.replace(
+      `server.registerTool(${JSON.stringify(omittedTool)}`,
+      'server.registerTool("anonymous_unexpected_tool"',
+    );
+    expect(mutated).not.toBe(source);
+    await writeFile(mcpPath, mutated, "utf8");
+    await refreshCandidateManifest(candidate);
+
+    const envelope = await buildAnonymousEnvelope(await readCandidateDirectory(candidate), baseline);
+    expect(envelope.metrics.find((metric) => metric.id === "M017")).toMatchObject({
+      passed: false,
+      observation: "MISMATCH",
+    });
+    expect(envelope.findings.find((finding) => finding.metric_id === "M017")).toMatchObject({
+      artifact: "MCP_TOOL",
+      check: "MCP_PROTOCOL_DRY_RUN",
+      reason: "MCP_RUNTIME_TOOL_LIST_MISMATCH",
+      subject_index: expect.any(Number),
+    });
+    const anonymousText = JSON.stringify(envelope);
+    for (const capability of baseline.bundle.capabilities) {
+      expect(anonymousText).not.toContain(capability.capabilityId);
+      expect(anonymousText).not.toContain(capability.toolName);
+      expect(anonymousText).not.toContain(capability.functionExport);
+    }
+  });
+
+  test("reports invalid MCP Tool metadata only through an anonymous subject index", async () => {
+    const candidate = await temporaryDirectory("w2s-tool-metadata-candidate-");
+    await createPassingCandidate(candidate);
+    const baseline = await loadPrivateBaseline(
+      path.join(process.cwd(), "validation/private"),
+      "enterprise-supplier-catalog-search",
+    );
+    const mcpPath = path.join(candidate, "mcp-tool/index.mjs");
+    const source = await readFile(mcpPath, "utf8");
+    const mutated = source.replace(/title:\s*"[^"]+"/u, 'title: ""');
     expect(mutated).not.toBe(source);
     await writeFile(mcpPath, mutated, "utf8");
     await refreshCandidateManifest(candidate);

@@ -1,5 +1,6 @@
 {
   "schemaVersion": "v2",
+  "protocolVersion": "2025-11-25",
   "transport": "stdio",
   "allowedRuntimeOrigins": ["http://127.0.0.1:4391"],
   "documentationLanguage": "zh-CN",

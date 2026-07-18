@@ -44,6 +44,7 @@ import {
 } from "./function-unit-runner.js";
 import { EvaluationBoundaryError } from "./errors.js";
 import { McpProtocolReason, runMcpProtocolProbe } from "./mcp-protocol-runner.js";
+import { pageContextDiagnostic } from "./page-context.js";
 
 const CapabilityDraftViewSchema = z
   .object({
@@ -142,6 +143,7 @@ const ManifestViewSchema = z
 
 type CandidateViews = Readonly<{
   bundle: CapabilityBundle | undefined;
+  page: string | undefined;
   functionCore: string | undefined;
   mcpSource: string | undefined;
   skill: string | undefined;
@@ -292,6 +294,7 @@ function parseCandidateViews(candidate: SafeCandidate): CandidateViews {
     candidateJson(candidate, "function-core/capability-bundle.json") ?? candidateJson(candidate, "capability-bundle.json");
   return Object.freeze({
     bundle: safeParse(CapabilityBundleSchema, bundleValue),
+    page: candidateText(candidate, "PAGE.md"),
     functionCore: candidateText(candidate, "function-core/index.mjs"),
     mcpSource: candidateText(candidate, "mcp-tool/index.mjs"),
     skill: candidateText(candidate, "SKILL.md"),
@@ -732,6 +735,8 @@ function missingForCheck(check: PrivateMetricAssertion["check"], views: Candidat
       return views.mcpSource === undefined;
     case "SKILL_CONTRACT":
       return views.skill === undefined;
+    case "PAGE_CONTEXT":
+      return views.page === undefined;
     case "PREFLIGHT":
       return views.preflight === undefined;
     case "APPROVAL":
@@ -795,6 +800,12 @@ function evaluateCheck(
         skillBundleContract(views.skill, bundle) &&
         workflowContractMatches(views.workflow, bundle, baseline)
       );
+    case "PAGE_CONTEXT":
+      return pageContextDiagnostic(
+        views.page,
+        baseline.bundle.capabilities.map((capability) => capability.toolName),
+        baseline.pageContext.route,
+      ).passed;
     case "SECRET_SAFETY":
       return bundle !== undefined && bundleSecretsSafe(bundle) && candidateFilesSecretsSafe(candidate);
     case "EVIDENCE_COVERAGE":
@@ -903,6 +914,22 @@ function mcpProbeTools(baseline: PrivateBaseline) {
     if (successVector === undefined) throw new EvaluationBoundaryError("INVALID_BASELINE");
     return {
       toolName: capability.toolName,
+      expectedDefinition: {
+        description: capability.description,
+        inputFields: capability.inputs.map((input) => ({
+          name: input.name,
+          description: input.description,
+          type: input.type,
+          required: input.required,
+        })),
+        requiredOutputPaths: capability.successRule.requiredOutputPaths,
+        annotations: {
+          readOnlyHint: capability.sideEffect === "read",
+          destructiveHint: capability.sideEffect === "update" || capability.sideEffect === "delete",
+          idempotentHint: capability.sideEffect === "read",
+          openWorldHint: false,
+        },
+      },
       input: successVector.input,
       invalidInputs: invalidMcpInputs(baseline, capability.capabilityId),
       expectedDryRun: expectedMcpDryRun(baseline, capability),
@@ -958,6 +985,7 @@ export async function verifyPrivateBaselineRuntime(baseline: PrivateBaseline): P
       const mcpOutcome = await runMcpProtocolProbe({
         candidateRoot: mcpRoot,
         candidateSourcePath: "mcp-tool/index.mjs",
+        protocolVersion: baseline.mcpConfig.protocolVersion,
         tools: mcpProbeTools(baseline),
         additionalReadRoots: [dependencyRoot],
       });
@@ -990,6 +1018,7 @@ async function mcpProtocolTestFact(candidate: SafeCandidate, baseline: PrivateBa
     const outcome = await runMcpProtocolProbe({
       candidateRoot: root,
       candidateSourcePath: "mcp-tool/index.mjs",
+      protocolVersion: baseline.mcpConfig.protocolVersion,
       tools: mcpProbeTools(baseline),
     });
     if (outcome.reason === McpProtocolReason.InvalidRuntime) {
@@ -1042,6 +1071,10 @@ function mcpRuntimeReason(reason: McpProtocolReason): FindingReason {
     case McpProtocolReason.ProcessFailed:
       return "MCP_RUNTIME_PROCESS_START_FAILED";
     case McpProtocolReason.ToolListMismatch:
+    case McpProtocolReason.ToolDefinitionMismatch:
+    case McpProtocolReason.InputSchemaMismatch:
+    case McpProtocolReason.OutputSchemaMismatch:
+    case McpProtocolReason.AnnotationsMismatch:
       return "MCP_RUNTIME_TOOL_LIST_MISMATCH";
     case McpProtocolReason.InvalidInputAccepted:
       return "MCP_RUNTIME_INVALID_INPUT_NOT_REJECTED";
@@ -1063,8 +1096,13 @@ function mcpRuntimeReason(reason: McpProtocolReason): FindingReason {
 function mcpRuntimeBehavior(reason: McpProtocolReason): FindingBehavior {
   switch (reason) {
     case McpProtocolReason.ToolListMismatch:
+    case McpProtocolReason.ToolDefinitionMismatch:
+    case McpProtocolReason.InputSchemaMismatch:
+    case McpProtocolReason.OutputSchemaMismatch:
+    case McpProtocolReason.AnnotationsMismatch:
       return "TOOL_DISCOVERY";
     case McpProtocolReason.InvalidInputAccepted:
+    case McpProtocolReason.InvalidInputErrorMismatch:
       return "INVALID_INPUT_REJECTION";
     case McpProtocolReason.PolicyMismatch:
       return "POLICY_SUMMARY";
@@ -1265,6 +1303,19 @@ function findingsForFailedMetric(
         : skillBundleContractDiagnostic(views.skill, views.bundle);
       const workflowMatches = views.bundle !== undefined && workflowContractMatches(views.workflow, views.bundle, baseline);
       return [{ ...base, artifact: "SKILL", reason: workflowMatches ? skillReason(diagnostic.reason) : "SKILL_CONTRACT_MISMATCH" }];
+    }
+    case "PAGE_CONTEXT": {
+      const diagnostic = pageContextDiagnostic(
+        views.page,
+        baseline.bundle.capabilities.map((capability) => capability.toolName),
+        baseline.pageContext.route,
+      );
+      return [{
+        ...base,
+        artifact: "PAGE_CONTEXT",
+        reason: diagnostic.reason === "PASSED" ? "PAGE_CONTEXT_CONTENT_INCOMPLETE" : diagnostic.reason,
+        ...(diagnostic.subjectIndex === undefined ? {} : { subject_index: diagnostic.subjectIndex }),
+      }];
     }
     case "SECRET_SAFETY":
       return [{ ...base, artifact: "CANDIDATE_PACKAGE", reason: "SECRET_SAFETY_FAILED" }];

@@ -67,8 +67,9 @@ Transfer, TreeSelect, Upload, Textarea
 3. `codex-computer-use-guide.zh-CN.md`：Codex `@电脑` 完整操作流程；
 4. `threat-model.zh-CN.md`：防泄漏和隔离要求。
 5. `control-source-coverage.zh-CN.md`：18 个常用输入家族与三类来源的私有覆盖矩阵。
-6. `mcp-skill-capability-model.zh-CN.md`：Function、MCP Tool、指导型 Skill、约束型 Workflow 的当前能力模型与两页 Tool 清单。
+6. `mcp-skill-capability-model.zh-CN.md`：Page Context、Function、MCP Tool、指导型 Skill、约束型 Workflow 的当前能力模型与两页 Tool 清单。
 7. `web2skill-validation-handoff.zh-CN.md`：本轮能力模型重构的公开交接状态、候选导出契约与验证入口。
+8. `../validation/private/README.zh-CN.md`：私有人工验收索引，直接定位逐 Case 的完整 PAGE/MCP/SKILL/Workflow 说明；仅 Validation Client 验证人员可读。
 
 ## 完成定义
 
@@ -77,8 +78,8 @@ Transfer, TreeSelect, Upload, Textarea
 - 页面表现为完整业务系统而不是控件展览；
 - 表单页 18 个控件家族 × 3 类数据源有机器可读覆盖证明；表格页具备初始化/条件控件矩阵、场景→采购类型和省份→城市异步联动；表单页具备场景→采购类型→部门→政策→校验→创建的接口因果链；
 - 初始化数据不会被误算为条件数据，条件数据在触发前不会请求；
-- 私有基准包含多能力 bundle、逐 Tool 具名 Function、一个 Server 的 MCP `tools[]`、逐 Case 中文 `MCP.zh-CN.md`、中文指导型 `SKILL.md` 和必要的约束型 `workflow.json`；
-- 候选每个 Function 必须通过隔离成功/失败向量，候选 MCP 必须通过隔离 stdio 精确 tools/list + 逐 Tool direct-arguments dry-run；
+- 私有基准包含多能力 bundle、逐 Tool 具名 Function、一个 Server 的 MCP `tools[]`、逐 Case 中文 `PAGE.md`、中文 `MCP.zh-CN.md`、中文指导型 `SKILL.md` 和必要的约束型 `workflow.json`；
+- 候选每个 Function 必须通过隔离成功/失败向量，候选 MCP 必须通过隔离 stdio 精确 tools/list、标准 Tool 自描述元数据、逐 Tool direct-arguments dry-run 和非法参数 `isError=true`；
 - 候选包经过大小、文件数、符号链接、路径穿越、敏感值和 Schema 门禁；
 - Codex 只接收脱敏度量，输出只能落在严格枚举 Schema；
 - 公共报告通过泄漏扫描，且不含源码、业务说明、路径、字段和值；

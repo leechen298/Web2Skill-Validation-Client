@@ -45,6 +45,7 @@ Web2Skill 只能访问 `pnpm serve` 启动的 `http://127.0.0.1:4391`。该入�
 
 ```text
 浏览器证据
+  -> PAGE.md（页面定位、目标、区域、依赖与边界）
   -> Capability Graph / capabilities.json
   -> Functions（每个独立能力一个可测试入口）
   -> 一个 MCP Server 的 tools[]
@@ -56,9 +57,9 @@ Web2Skill 只能访问 `pnpm serve` 启动的 `http://127.0.0.1:4391`。该入�
   -> export-manifest.json
 ```
 
-MCP 是协议；MCP Server 是承载多个能力的服务端；MCP Tool 是 Agent 可独立发现和调用的稳定业务能力；Function 是 Tool 的实现；Skill 是推荐组合知识；Workflow 只表达必须由 Host、runtime、Function 或目标 API 强制执行的因果、安全和副作用约束。详细定义、Tool 划分标准以及 C001/C002 能力清单见 `mcp-skill-capability-model.zh-CN.md`。
+Page Context 是 Agent 理解页面业务定位、用户目标、区域、动态依赖、副作用和边界的入口；MCP 是协议；MCP Server 是承载多个能力的服务端；MCP Tool 是 Agent 可独立发现和调用的稳定业务能力；Function 是 Tool 的实现；Skill 是推荐组合知识；Workflow 只表达必须由 Host、runtime、Function 或目标 API 强制执行的因果、安全和副作用约束。详细定义、Tool 划分标准以及 C001/C002 能力清单见 `mcp-skill-capability-model.zh-CN.md`。
 
-Validation Client 不要求候选源码与基准源码逐字一致。它在本地先抽取可验证的不变量：能力集合、逐 Tool 输入输出、来源分类、请求与 binding、HTTP 方法、副作用、成功条件、Function/MCP/Skill/Workflow 一致性、凭证隔离、证据引用、preflight 和 live verification 状态，再把这些不变量压缩为匿名度量与闭集 findings。finding 只描述失败产物、检查类别、原因和可选的有序位置/行为类别，不包含 Tool 名、业务字段和值。
+Validation Client 不要求候选源码与基准源码逐字一致。它在本地先抽取可验证的不变量：页面介绍结构与能力覆盖、能力集合、逐 Tool 输入输出、来源分类、请求与 binding、HTTP 方法、副作用、成功条件、Page/Function/MCP/Skill/Workflow 一致性、凭证隔离、证据引用、preflight 和 live verification 状态，再把这些不变量压缩为匿名度量与闭集 findings。finding 只描述失败产物、检查类别、原因和可选的有序位置/行为类别，不包含 Tool 名、业务字段和值。
 
 一个内部 JavaScript 函数或一个 HTTP 请求不自动等于一个 Tool。是否暴露取决于它是否具有独立业务语义、稳定契约、单独调用和复用价值。固定本地选项在本轮 Golden 中因具备独立发现价值而建模为 Tool；纯传输 helper、解析函数和 UI 状态机不暴露。Agent 可以自由组合 Tool，Skill 不得把它们重新封装成一个页面级大调用。
 

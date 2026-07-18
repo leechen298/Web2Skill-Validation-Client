@@ -1,7 +1,22 @@
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { verifyPrivateBaselineRuntime } from "../../packages/evaluator/src/local-evaluator.js";
 import { loadPrivateBaseline, type PrivateBaseline } from "../../packages/evaluator/src/private-baseline.js";
+
+const cleanup: string[] = [];
+
+afterEach(async () => {
+  await Promise.all(cleanup.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+});
+
+async function copiedPrivateRoot(): Promise<string> {
+  const root = await mkdtemp(path.join(tmpdir(), "w2s-private-doc-gate-"));
+  cleanup.push(root);
+  await cp(path.join(process.cwd(), "validation/private"), root, { recursive: true });
+  return root;
+}
 
 function expectCapabilityMappings(baseline: PrivateBaseline): void {
   expect(new Set(baseline.bundle.capabilities.map((capability) => capability.capabilityId)).size).toBe(
@@ -21,6 +36,7 @@ function expectCapabilityMappings(baseline: PrivateBaseline): void {
   for (const capability of baseline.bundle.capabilities) {
     expect(baseline.functionCore).toContain(`function ${capability.functionExport}`);
     expect(baseline.mcpDocumentation).toContain(capability.toolName);
+    expect(baseline.pageDocumentation).toContain(`\`${capability.toolName}\``);
     expect(baseline.skill).toContain(capability.toolName);
     expect(baseline.functionTests.tests.some((vector) =>
       vector.capabilityId === capability.capabilityId && vector.expected.kind === "return"
@@ -48,6 +64,8 @@ describe("private reference capability bundles", () => {
       ),
     )).toBe(true);
     expect(baseline.workflow).toBeUndefined();
+    expect(baseline.pageContext).toMatchObject({ route: "/table", language: "zh-CN" });
+    expect(baseline.assertions.metrics.filter((metric) => metric.check === "PAGE_CONTEXT")).toHaveLength(1);
     expectCapabilityMappings(baseline);
   });
 
@@ -68,11 +86,54 @@ describe("private reference capability bundles", () => {
     );
     expect(baseline.mcpConfig.tools.find((tool) => tool.toolName === "upload_procurement_attachment")?.attachmentCount).toBe(1);
     expect(baseline.workflow).toBeDefined();
+    expect(baseline.pageContext).toMatchObject({ route: "/form", language: "zh-CN" });
     expectCapabilityMappings(baseline);
   });
 
   test("keeps the existing runtime verification entrypoint usable during evaluator migration", async () => {
     const baseline = await loadPrivateBaseline(privateRoot, "enterprise-supplier-catalog-search");
     await expect(verifyPrivateBaselineRuntime(baseline)).resolves.toBeUndefined();
+  });
+
+  test.each([
+    ["standard outputSchema guidance", (text: string) => text.replaceAll("outputSchema", "removed-output-contract")],
+    ["one Tool section", (text: string) => text.replace(
+      /^##[^\n]*`list_procurement_scenarios`[^\n]*\n[\s\S]*?(?=^##\s)/mu,
+      "",
+    )],
+  ])("rejects an MCP manual missing %s", async (_label, mutate) => {
+    const copiedRoot = await copiedPrivateRoot();
+    const caseRoot = path.join(copiedRoot, "enterprise-procurement-record-search");
+    const manualPath = path.join(caseRoot, "MCP.zh-CN.md");
+    const original = await readFile(manualPath, "utf8");
+    const mutated = mutate(original);
+    expect(mutated).not.toBe(original);
+    await writeFile(manualPath, mutated, "utf8");
+
+    await expect(loadPrivateBaseline(copiedRoot, "enterprise-supplier-catalog-search")).rejects.toThrow(
+      "INVALID_BASELINE",
+    );
+  });
+
+  test("rejects a private baseline without PAGE.md", async () => {
+    const copiedRoot = await copiedPrivateRoot();
+    await rm(path.join(copiedRoot, "enterprise-procurement-record-search/PAGE.md"));
+
+    await expect(loadPrivateBaseline(copiedRoot, "enterprise-supplier-catalog-search")).rejects.toThrow(
+      "INVALID_BASELINE",
+    );
+  });
+
+  test("rejects a brief private PAGE.md even with valid frontmatter", async () => {
+    const copiedRoot = await copiedPrivateRoot();
+    await writeFile(
+      path.join(copiedRoot, "enterprise-procurement-record-search/PAGE.md"),
+      `---\nname: supplier-catalog\ntitle: 企业供应商目录页面说明\ndescription: 本文说明企业供应商目录页面的业务目标、页面区域、动态依赖、可用能力和 Agent 使用边界。\nroute: /table\nlanguage: zh-CN\n---\n# 企业供应商目录\n\n内容过于简略。\n`,
+      "utf8",
+    );
+
+    await expect(loadPrivateBaseline(copiedRoot, "enterprise-supplier-catalog-search")).rejects.toThrow(
+      "INVALID_BASELINE",
+    );
   });
 });

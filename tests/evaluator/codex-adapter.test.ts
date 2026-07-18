@@ -78,6 +78,7 @@ writeFileSync(output, JSON.stringify({ schema_version: "v1", verdict: "PASS", to
         { id: "M008", category: "MCP_SKILL", passed: false, score: 0, weight: 10, observation: "MISMATCH" },
         { id: "M009", category: "MCP_SKILL", passed: false, score: 0, weight: 10, observation: "MISMATCH" },
         { id: "M017", category: "MCP_SKILL", passed: false, score: 0, weight: 10, observation: "MISMATCH" },
+        { id: "M018", category: "PAGE_CONTEXT", passed: false, score: 0, weight: 7, observation: "MISMATCH" },
       ],
       gates: [
         { id: "G006", passed: false },
@@ -88,6 +89,7 @@ writeFileSync(output, JSON.stringify({ schema_version: "v1", verdict: "PASS", to
         { metric_id: "M008", artifact: "MCP_TOOL", check: "MCP_TOOL", reason: "MCP_STATIC_CONTRACT_MISMATCH" },
         { metric_id: "M009", artifact: "SKILL", check: "SKILL_CONTRACT", reason: "SKILL_CONTRACT_MISMATCH" },
         { metric_id: "M017", artifact: "MCP_TOOL", check: "MCP_PROTOCOL_DRY_RUN", reason: "MCP_RUNTIME_PROTOCOL_FAILED" },
+        { metric_id: "M018", artifact: "PAGE_CONTEXT", check: "PAGE_CONTEXT", reason: "PAGE_CONTEXT_CONTENT_INCOMPLETE" },
       ],
     };
 
@@ -99,6 +101,7 @@ writeFileSync(output, JSON.stringify({ schema_version: "v1", verdict: "PASS", to
         "MCP_TOOL_CONTRACT_MISMATCH",
         "SKILL_CONTRACT_MISMATCH",
         "MCP_RUNTIME_DRY_RUN_FAILED",
+        "PAGE_CONTEXT_INCOMPLETE",
       ],
     }, envelope)).toMatchObject({ verdict: "FAIL" });
   });

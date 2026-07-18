@@ -2,7 +2,7 @@
 
 状态：`HANDOFF_READY（2026-07-17）`
 
-本文件出现即表示 Validation Client 的 Function / MCP / Skill / Workflow 能力模型重构、参考实现和本地门禁已经完成，可以由负责 Web2Skill 的另一个任务继续生成并验证新候选包。本文件只交接公开技术契约，不披露私有用例、Golden Tool 名称、业务字段、期望值、证据或评分细节。
+本文件出现即表示 Validation Client 的 Page Context / Function / MCP / Skill / Workflow 能力模型重构、参考实现和本地门禁已经完成，可以由负责 Web2Skill 的另一个任务继续生成并验证新候选包。本文件只交接公开技术契约，不披露私有用例、Golden Tool 名称、业务字段、期望值、证据或评分细节。
 
 ## 已确定的模型
 
@@ -23,6 +23,7 @@ function-core/index.mjs
 function-core/validation-receipt.json
 mcp-tool/index.mjs
 MCP.zh-CN.md
+PAGE.md
 SKILL.md
 workflow.json                 # 仅存在硬约束子图时生成
 capability-draft.json
@@ -36,17 +37,19 @@ export-manifest.json
 
 1. `capability-bundle.json` 声明多个独立能力、Function 映射、local/http 实现、输入输出、handoff、副作用和成功规则。
 2. `function-core/index.mjs` 导出每个 Tool 对应的具名 Function；本地能力不得伪造 HTTP，HTTP 能力必须保留可验证的 method、target、binding、body/multipart 和停止条件。
-3. `mcp-tool/index.mjs` 启动一个 stdio Server，一次 `tools/list` 返回该 Case 的完整 Tool 集；每个 Tool 使用严格输入 Schema、直接参数和明确 annotations，并支持无真实副作用的 dry-run 验证。
-4. `MCP.zh-CN.md` 逐 Tool 解释用途、输入、输出、请求行为、副作用和错误；`SKILL.md` 使用中文说明推荐组合，同时明确 Agent 的自由组合边界。
-5. 需要 `workflow.json` 时，声明强制步骤、条件、token/body 绑定、确认 owner、重试规则和未知写入结果处理；只有文字说明而没有实际执行层不能通过。
-6. manifest、预检、批准、live verification 和 validation receipt 必须与实际导出内容通过 hash/来源关系绑定。
+3. `mcp-tool/index.mjs` 启动一个 stdio Server，一次 `tools/list` 返回该 Case 的完整 Tool 集；按 MCP `2025-11-25` 为每个 Tool 提供带业务域、可在大量 Tool 中检索和消歧的中文 `title`，以及写清业务对象、调用时机、关键输入、核心输出/handoff、HTTP 或副作用的 `description`；同时提供带字段说明的闭集 `inputSchema`、与 `structuredContent` 一致的 `outputSchema` 和准确 annotations，并支持无真实副作用的 dry-run 验证。
+4. `PAGE.md` 使用中文解释页面定位、典型用户目标、页面区域、动态依赖、可用 MCP 能力、副作用、Agent 边界、非目标和推荐起点；只写页面标题、路由或控件清单不合格。
+5. `MCP.zh-CN.md` 是协议元数据的完整中文人工镜像，逐 Tool 给出标准调用消息、入参、出参、请求行为、副作用、错误、handoff 和示例；它不能代替 `tools/list` 自描述。`SKILL.md` 使用中文说明推荐组合，同时明确 Agent 的自由组合边界。
+6. 需要 `workflow.json` 时，声明强制步骤、条件、token/body 绑定、确认 owner、重试规则和未知写入结果处理；只有文字说明而没有实际执行层不能通过。
+7. manifest、预检、批准、live verification 和 validation receipt 必须与实际导出内容通过 hash/来源关系绑定。
 
 ## evaluator 已更新的验收行为
 
-- 精确、顺序无关地核对完整 Tool 集，并拒绝缺失、额外和重复 Tool。
+- 精确、顺序无关地核对完整 Tool 集，并拒绝缺失、额外和重复 Tool；同时校验每项 `title/description/inputSchema/outputSchema/annotations`，不再只比较名称。
+- 把 `PAGE.md` 作为独立门禁，检查中文 frontmatter、页面级语义章节、全部 Tool 的页面级关联和副作用/边界；不与私有基线逐字比较。
 - 按 Tool/Function 分组运行成功与失败私有向量；一个 Function 失败只产生匿名能力位置，不向候选泄露名称或业务内容。
 - 支持 local 零请求、动态 query、path、完整根 JSON body 和 multipart 文件语义验证。
-- 检查 MCP Tool 与具名 Function 的映射、严格 Schema、annotations、stdio 边界以及逐 Tool dry-run。
+- 检查 MCP Tool 与具名 Function 的映射、标准 Tool 自描述、严格输入/输出 Schema、annotations、stdio 边界以及逐 Tool dry-run；非法参数必须返回 `isError=true` Tool Execution Error。
 - 使用 Tool-qualified provenance 核对输入、上游 handoff、响应路径、证据和请求 binding。
 - 对有副作用的子图核对 Workflow 的执行 owner、正文一致性、确认绑定、最多一次执行和不自动重试。
 - 公共报告仍只允许布尔值、数值、枚举和匿名 findings；Web2Skill 不应读取 `validation/private` 或参考 MCP/SKILL/Golden。
@@ -74,10 +77,10 @@ Web2Skill 任务只消费白名单报告，不读取私有目录来修候选。
 | 门禁 | 结果 |
 | --- | --- |
 | `pnpm typecheck` | 通过 |
-| `pnpm test` | 9 个文件、86 个测试通过 |
+| `pnpm test` | 9 个文件、108 个测试通过 |
 | `pnpm build` | 通过；仅保留 Vite 大 chunk 非阻断警告 |
 | `pnpm test:e2e` | 6/6 通过 |
-| `pnpm validate:fixtures` | 7 个文件、74 个测试通过 |
+| `pnpm validate:fixtures` | 7 个文件、96 个测试通过 |
 | `pnpm validate:codex-smoke` | `COMPLETE` |
 | 私有基准加载 | 3/3 通过 |
 | evaluator canary | 11/11 通过 |

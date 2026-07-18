@@ -1,4 +1,4 @@
-# Web2Skill Function / MCP / Skill 能力模型
+# Web2Skill Page Context / Function / MCP / Skill 能力模型
 
 状态：`active-design（2026-07-17）`
 
@@ -16,6 +16,7 @@ Validation Client 不再接受“一个页面生成一个已经包办完整流�
 | MCP Server | 通过 MCP 协议提供一组 Tools 的服务端进程。本项目每个 Case 的 Golden 默认是一个 Server、多个 Tools。 |
 | MCP Tool | 通过 MCP 向 Agent 独立暴露、具有明确业务语义和稳定输入输出契约的可调用能力。 |
 | Function | Tool 的代码实现入口。一个对外 Tool 必须有一个可独立测试的 Function；公共 helper 不必暴露为 Tool。 |
+| Page Context | 面向 Agent 的页面级介绍，说明页面定位、用户目标、页面区域、动态依赖、能力边界和副作用，不承担逐 Tool 调用契约或任务编排。 |
 | Skill | 面向用户目标的指导性知识，说明何时选择哪些 Tool、如何传值、如何处理分支、失败和结果。Agent 可以按上下文跳过、增补或重新组合只读步骤。 |
 | Workflow | 对安全、因果、事务或副作用顺序的硬约束。不能只靠 Skill 文字保证，必须注明由 Host、MCP runtime、Function 或目标 API 中哪一层执行。 |
 
@@ -23,6 +24,7 @@ Validation Client 不再接受“一个页面生成一个已经包办完整流�
 
 ```text
 页面可观察证据
+  -> Page Context（理解页面）
   -> 业务能力图
   -> Function（实现并可独立测试）
   -> MCP Tool（独立发现与调用）
@@ -52,6 +54,42 @@ Tool 边界由业务语义决定，不机械等于 JavaScript 函数数量或 HT
 ```
 
 本轮 Golden 对稳定的本地业务选项仍使用 Tool，而不是只放进另一个 Tool 的 enum。原因是这些选项本身具有独立询问、展示和复用价值；输入 Schema 的 enum 可以作为额外约束，但不能替代该发现能力。若未来某段数据没有独立 Agent 价值，才可以改用 Resource 或 Schema，并必须先修改本文件和私有验收基线。
+
+### 2.1 MCP Tool 的标准自描述契约
+
+独立的 `MCP.zh-CN.md` 是本项目人工验收文档，不是 MCP 协议的一部分，也不能替代 Agent 实际发现到的 Tool 元数据。按照 MCP `2025-11-25`，每个 Tool 必须通过 `tools/list` 自描述：
+
+规范依据：[MCP Tools specification](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)、[Schema reference](https://modelcontextprotocol.io/specification/2025-11-25/schema) 与 [官方 TypeScript SDK server guide](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/docs/server.md)。
+
+| 字段 | 本项目要求 |
+| --- | --- |
+| `name` | 唯一、稳定、1..128 字符，使用字母、数字、下划线、连字符或点 |
+| `title` | 使用中文“业务域：动作 + 对象”形式，使不同 Server 中的相似 Tool 可检索、可扫描和可消歧；不能只写“查询”“提交”或重复 name |
+| `description` | 详细解释业务对象、何时调用、关键输入及来源、核心输出或 handoff、HTTP/本地实现和副作用/重试边界；不能只重复 Tool 名或写一句泛化用途 |
+| `inputSchema` | 有效 JSON Schema object；未声明 `$schema` 时按 2020-12，允许 SDK 显式声明兼容 dialect；字段含类型、约束和 description，required 精确，无参数时拒绝额外属性 |
+| `outputSchema` | 有效 JSON Schema，描述 `structuredContent`；字段含类型与 description，正常与隔离 dry-run 结果都必须验证通过 |
+| `annotations` | 明确 read-only、destructive、idempotent、open-world hints；它们是提示，不替代执行约束 |
+| `execution` | 需要 task-augmented execution 时声明；当前两个 Case 不需要 |
+
+调用必须使用标准 `tools/call.params.name + arguments`；成功结果的 `structuredContent` 必须符合 `outputSchema`，并同时在 `content` 中提供序列化文本用于兼容。未知 Tool/畸形 JSON-RPC 属于 Protocol Error；输入校验、API 和业务失败属于 `isError=true` 的 Tool Execution Error，使 Agent 能基于错误纠正参数。
+
+Validation Client 的 `WEB2SKILL_DRY_RUN=1` 只是 evaluator 隔离扩展，不是 MCP 标准能力。它必须在网络或副作用前短路，返回仍符合该 Tool `outputSchema` 的 `{status,data}` envelope，并在 `data` 中提供 `dryRun/validatedInput/operationPolicy/operationSummary`。
+
+### 2.2 `PAGE.md` 页面介绍契约
+
+`PAGE.md` 不是 MCP 标准原语，而是 Web2Skill 导出包中供 Agent runtime 索引和加载的页面级上下文。runtime 可以先用 frontmatter 的 `name/title/description/route/language` 检索相关页面，再把正文作为理解页面的背景；它不能替代 MCP `tools/list`、逐 Tool 调用手册或 Skill。
+
+每份 `PAGE.md` 至少写清：
+
+1. 页面定位与主要业务对象；
+2. 用户可以完成的典型目标；
+3. 页面区域及各区域承载的信息；
+4. 级联、异步、来源 ID 和状态失效关系；
+5. 页面能力与 MCP Tool 的页面级对应；
+6. 只读、上传、创建等副作用及确认/重试边界；
+7. Agent 可以自由组合的范围、非目标和推荐起点。
+
+`PAGE.md` 不复制逐字段 input/output Schema，也不规定唯一工作流。前者属于 MCP Tool，后者属于 Skill 或受约束 Workflow。Validation Client 只检查结构、丰富度、能力覆盖和安全边界，不要求候选与 Golden 文案逐字一致。
 
 ## 3. `/table`：8 个 Function / 8 个 MCP Tool
 
@@ -143,6 +181,7 @@ function-tests.json            # 按 toolName/functionName 分组的成功与失
 mcp-tool/config.json           # 一个 Server 的 tools[]、annotations 与运行边界
 mcp-tool/index.mjs             # 一次 tools/list 发现全部 Tool
 MCP.zh-CN.md                   # 中文逐 Tool 契约
+PAGE.md                        # 中文页面级业务介绍与 Agent 边界
 SKILL.md                       # 中文指导型 Skill
 workflow.json                  # 仅有硬约束子图的 Case 必需
 ```
@@ -153,9 +192,10 @@ evaluator 必须验证：
 2. 每个 Tool 都有同名或显式映射的 Function，并能独立执行私有向量；
 3. 本地 Tool 在 dry-run/live mock 中都不制造虚假 HTTP；
 4. HTTP Tool 的 method、target、binding、输出和失败停止分别正确；
-5. Skill 引用的 Tool 都存在，但不要求 Skill 把所有 Tool 固定串成唯一顺序；
-6. 受约束 Workflow 中的 token binding、正文一致性、确认 owner 与最多一次创建均有实际执行层；
-7. 公共报告只暴露匿名位置和闭集失败类型，不泄露 Tool 名、字段、值、业务文案或能力数量对应的业务含义。
+5. Page Context 能独立说明页面定位、用户目标、区域、动态依赖、全部能力、副作用与边界，且不退化为标题或控件清单；
+6. Skill 引用的 Tool 都存在，但不要求 Skill 把所有 Tool 固定串成唯一顺序；
+7. 受约束 Workflow 中的 token binding、正文一致性、确认 owner 与最多一次创建均有实际执行层；
+8. 公共报告只暴露匿名位置和闭集失败类型，不泄露 Tool 名、字段、值、业务文案或能力数量对应的业务含义。
 
 ## 7. 旧基线作废
 

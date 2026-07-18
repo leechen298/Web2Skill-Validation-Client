@@ -5,6 +5,7 @@ import type { CapabilityBundle } from "../../packages/evaluator/src/private-base
 
 type McpConfig = Readonly<{
   schemaVersion: "v2";
+  protocolVersion: "2025-11-25";
   transport: "stdio";
   allowedRuntimeOrigins: readonly string[];
   documentationLanguage: "zh-CN";
@@ -60,12 +61,22 @@ const schema = (type, checks = []) => ({
   required: true,
   checks,
   strict() { return this; },
+  passthrough() { return { ...this, allowsAdditionalProperties: true }; },
+  extend(shape) { return { ...this, shape: { ...this.shape, ...shape } }; },
   optional() { return { ...this, required: false }; },
+  describe(description) { return { ...this, description }; },
+  trim() { return { ...this, checks: [...this.checks, ["trim", true]] }; },
+  date() { return { ...this, checks: [...this.checks, ["date", true]] }; },
+  datetime() { return { ...this, checks: [...this.checks, ["datetime", true]] }; },
+  url() { return { ...this, checks: [...this.checks, ["url", true]] }; },
+  length(value) { return { ...this, checks: [...this.checks, ["length", value]] }; },
+  refine(predicate) { return { ...this, checks: [...this.checks, ["refine", predicate]] }; },
   min(value) { return { ...this, checks: [...this.checks, ["min", value]] }; },
   max(value) { return { ...this, checks: [...this.checks, ["max", value]] }; },
   regex(value) { return { ...this, checks: [...this.checks, ["regex", value]] }; },
   int() { return { ...this, checks: [...this.checks, ["int", true]] }; },
   positive() { return { ...this, checks: [...this.checks, ["positive", true]] }; },
+  nonnegative() { return { ...this, checks: [...this.checks, ["nonnegative", true]] }; },
 });
 const z = {
   string: () => schema("string"),
@@ -78,18 +89,72 @@ const z = {
   object: (shape) => ({ ...schema("object"), shape }),
   record: (_key, value) => schema("object", [["record", value]]),
   tuple: (items) => schema("array", [["tuple", items]]),
+  union: (variants) => ({ ...schema("union"), variants }),
 };
 
+function descriptorToJsonSchema(descriptor) {
+  const described = descriptor.description === undefined ? {} : { description: descriptor.description };
+  if (descriptor.type === "union") return { ...described, anyOf: descriptor.variants.map(descriptorToJsonSchema) };
+  if (descriptor.type === "object" && descriptor.shape !== undefined) {
+    const properties = Object.fromEntries(Object.entries(descriptor.shape).map(([name, field]) => [name, descriptorToJsonSchema(field)]));
+    const required = Object.entries(descriptor.shape).filter(([, field]) => field.required).map(([name]) => name);
+    return { type: "object", properties, required, additionalProperties: descriptor.allowsAdditionalProperties === true, ...described };
+  }
+  const output = { ...(descriptor.type === "unknown" ? {} : { type: descriptor.type }), ...described };
+  for (const [kind, expected] of descriptor.checks) {
+    if (kind === "enum") output.enum = expected;
+    if (kind === "literal") output.const = expected;
+    if (kind === "min") typeof expected === "number" && (output.minLength = expected);
+    if (kind === "max") typeof expected === "number" && (output.maxLength = expected);
+    if (kind === "regex") output.pattern = expected.source;
+    if (kind === "int") output.type = "integer";
+    if (kind === "positive") output.minimum = 0;
+    if (kind === "nonnegative") output.minimum = 0;
+    if (kind === "length") {
+      if (descriptor.type === "array") output.minItems = output.maxItems = expected;
+      else output.minLength = output.maxLength = expected;
+    }
+    if (kind === "date") output.format = "date";
+    if (kind === "datetime") output.format = "date-time";
+    if (kind === "url") output.format = "uri";
+    if (kind === "item") output.items = descriptorToJsonSchema(expected);
+    if (kind === "tuple") {
+      output.prefixItems = expected.map(descriptorToJsonSchema);
+      output.minItems = expected.length;
+      output.maxItems = expected.length;
+    }
+    if (kind === "record") output.additionalProperties = descriptorToJsonSchema(expected);
+  }
+  return output;
+}
+
 function validValue(value, descriptor) {
+  if (descriptor.type === "union") return descriptor.variants.some((variant) => validValue(value, variant));
   if (descriptor.type === "array" ? !Array.isArray(value) : descriptor.type === "object"
     ? typeof value !== "object" || value === null || Array.isArray(value)
     : descriptor.type !== "unknown" && typeof value !== descriptor.type) return false;
+  if (descriptor.type === "object" && descriptor.shape !== undefined) {
+    if (descriptor.allowsAdditionalProperties !== true && Object.keys(value).some((name) => !Object.hasOwn(descriptor.shape, name))) {
+      return false;
+    }
+    for (const [name, field] of Object.entries(descriptor.shape)) {
+      const fieldValue = value[name];
+      if (fieldValue === undefined ? field.required : !validValue(fieldValue, field)) return false;
+    }
+  }
   return descriptor.checks.every(([kind, expected]) => {
     if (kind === "min") return typeof value === "string" || Array.isArray(value) ? value.length >= expected : value >= expected;
     if (kind === "max") return typeof value === "string" || Array.isArray(value) ? value.length <= expected : value <= expected;
     if (kind === "regex") return typeof value === "string" && expected.test(value);
     if (kind === "int") return Number.isInteger(value);
     if (kind === "positive") return typeof value === "number" && value > 0;
+    if (kind === "nonnegative") return typeof value === "number" && value >= 0;
+    if (kind === "length") return (typeof value === "string" || Array.isArray(value)) && value.length === expected;
+    if (kind === "trim") return typeof value === "string" && value === value.trim();
+    if (kind === "date") return typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+    if (kind === "datetime") return typeof value === "string" && !Number.isNaN(Date.parse(value));
+    if (kind === "url") { try { new URL(value); return true; } catch { return false; } }
+    if (kind === "refine") return expected(value);
     if (kind === "enum") return expected.includes(value);
     if (kind === "literal") return value === expected;
     if (kind === "item") return value.every((item) => validValue(item, expected));
@@ -119,17 +184,31 @@ class McpServer {
     lines.on("line", async (line) => {
       const message = JSON.parse(line);
       if (message.method === "initialize") {
-        send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: this.info } });
+        send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: this.info } });
       } else if (message.method === "tools/list") {
-        send({ jsonrpc: "2.0", id: message.id, result: { tools: [...this.tools].map(([name]) => ({ name, inputSchema: { type: "object" } })) } });
+        send({ jsonrpc: "2.0", id: message.id, result: { tools: [...this.tools].map(([name, tool]) => ({
+          name,
+          title: tool.config.title,
+          description: tool.config.description,
+          inputSchema: descriptorToJsonSchema(tool.config.inputSchema),
+          outputSchema: descriptorToJsonSchema(tool.config.outputSchema),
+          annotations: tool.config.annotations,
+        })) } });
       } else if (message.method === "tools/call") {
         try {
           const tool = this.tools.get(message.params.name);
           if (tool === undefined) throw new Error("unknown tool");
           validateInput(tool.config.inputSchema, message.params.arguments);
           send({ jsonrpc: "2.0", id: message.id, result: await tool.callback(message.params.arguments) });
-        } catch {
-          send({ jsonrpc: "2.0", id: message.id, result: { isError: true } });
+        } catch (error) {
+          send({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: {
+              isError: true,
+              content: [{ type: "text", text: error instanceof Error ? error.message : "Tool execution failed" }],
+            },
+          });
         }
       }
     });
@@ -259,9 +338,10 @@ export async function createPassingCandidate(
   privateCaseDirectory = "enterprise-procurement-record-search",
 ): Promise<void> {
   const privateCase = path.join(process.cwd(), "validation/private", privateCaseDirectory);
-  const [bundleText, configText, functionSource, mcpSource, mcpDocumentation, skillSource, workflowSource] = await Promise.all([
+  const [bundleText, configText, pageDocumentation, functionSource, mcpSource, mcpDocumentation, skillSource, workflowSource] = await Promise.all([
     readFile(path.join(privateCase, "capability-bundle.json"), "utf8"),
     readFile(path.join(privateCase, "mcp-tool/config.json"), "utf8"),
+    readFile(path.join(privateCase, "PAGE.md"), "utf8"),
     readFile(path.join(privateCase, "function-core/index.mjs"), "utf8"),
     readFile(path.join(privateCase, "mcp-tool/index.mjs"), "utf8"),
     readFile(path.join(privateCase, "MCP.zh-CN.md"), "utf8"),
@@ -292,6 +372,7 @@ export async function createPassingCandidate(
     writeFile(path.join(root, "function-core/index.mjs"), candidateFunctionSource, "utf8"),
     writeFile(path.join(root, "mcp-tool/index.mjs"), candidateMcpSource, "utf8"),
     writeFile(path.join(root, "MCP.zh-CN.md"), mcpDocumentation, "utf8"),
+    writeFile(path.join(root, "PAGE.md"), pageDocumentation, "utf8"),
     writeFile(path.join(root, "SKILL.md"), skillSource, "utf8"),
     ...(workflowSource === undefined
       ? []
@@ -316,6 +397,7 @@ export async function createPassingCandidate(
     "function-core/validation-receipt.json": sha256(validationReceiptText),
     "mcp-tool/index.mjs": sha256(candidateMcpSource),
     "MCP.zh-CN.md": sha256(mcpDocumentation),
+    "PAGE.md": sha256(pageDocumentation),
     "SKILL.md": sha256(skillSource),
     "capability-draft.json": capabilityDraftHash,
   };
@@ -330,6 +412,7 @@ export async function createPassingCandidate(
       { id: "bundle-schema", status: "passed" },
       { id: "function-exports", status: "passed" },
       { id: "mcp-tool-registration", status: "passed" },
+      { id: "page-context", status: "passed" },
       { id: "skill-language", status: "passed" },
     ],
   });

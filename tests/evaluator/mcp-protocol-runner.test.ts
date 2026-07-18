@@ -20,12 +20,91 @@ async function candidate(source: string): Promise<string> {
   return root;
 }
 
+const readAnnotations = {
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+} as const;
+
+function outputSchema(requiredDataField: string) {
+  const described = (type: string, description: string) => ({ type, description });
+  const liveData = {
+    type: "object",
+    properties: { [requiredDataField]: described("array", `Returned ${requiredDataField}`) },
+    required: [requiredDataField],
+    additionalProperties: false,
+  };
+  const dryRunData = {
+    type: "object",
+    properties: {
+      dryRun: described("boolean", "Whether this is a dry run"),
+      validatedInput: described("object", "Validated Tool input"),
+      operationPolicy: described("object", "Operation policy summary"),
+      operationSummary: described("object", "Operation execution summary"),
+    },
+    required: ["dryRun", "validatedInput", "operationPolicy", "operationSummary"],
+    additionalProperties: false,
+  };
+  return {
+    type: "object",
+    properties: {
+      status: described("number", "Application status code"),
+      data: { description: "Business output or dry-run receipt", anyOf: [liveData, dryRunData] },
+    },
+    required: ["status", "data"],
+    additionalProperties: false,
+  };
+}
+
+const readRecordDescription = "面向记录管理业务，用于在用户需要查看已审核记录时查询记录列表；关键入参为记录类别 category 和最大返回数量 limit。执行一次只读 GET HTTP 请求，返回 items 记录摘要，记录 ID 可传给详情 Tool。该调用只读、幂等且无外部副作用。";
+const listOptionsDescription = "面向记录管理业务，用于在用户需要构造记录筛选条件前列出可用选项；无入参。能力从本地稳定配置读取，执行零次 HTTP 请求，返回 options 选项集合，选中的值可作为查询 Tool 的 category 入参。该调用只读、幂等且无外部副作用。";
+
+const readRecordTool = {
+  name: "read_record",
+  title: "记录管理：查询已审核记录",
+  description: readRecordDescription,
+  inputSchema: {
+    type: "object",
+    properties: {
+      category: { type: "string", description: "Record category" },
+      limit: { type: "number", description: "Maximum result count" },
+    },
+    required: ["category", "limit"],
+    additionalProperties: false,
+  },
+  outputSchema: outputSchema("items"),
+  annotations: readAnnotations,
+} as const;
+
+const listOptionsTool = {
+  name: "list_options",
+  title: "记录管理：列出可用筛选选项",
+  description: listOptionsDescription,
+  inputSchema: { type: "object", properties: {}, required: [], additionalProperties: false },
+  outputSchema: outputSchema("options"),
+  annotations: readAnnotations,
+} as const;
+
+const readRecordToolText = JSON.stringify(readRecordTool);
+const listOptionsToolText = JSON.stringify(listOptionsTool);
+
 function request(root: string, timeoutMs = 1_500) {
   return {
     candidateRoot: root,
     candidateSourcePath: "server.mjs",
+    protocolVersion: "2025-11-25",
     tools: [{
       toolName: "read_record",
+      expectedDefinition: {
+        description: readRecordTool.description,
+        inputFields: [
+          { name: "category", description: "Record category", type: "string", required: true },
+          { name: "limit", description: "Maximum result count", type: "number", required: true },
+        ],
+        requiredOutputPaths: [["items"]],
+        annotations: readAnnotations,
+      },
       input: { category: "approved", limit: 2 },
       invalidInputs: [{ category: "approved" }],
       expectedDryRun: {
@@ -54,6 +133,12 @@ function multiToolRequest(root: string) {
       request(root).tools[0],
       {
         toolName: "list_options",
+        expectedDefinition: {
+          description: listOptionsTool.description,
+          inputFields: [],
+          requiredOutputPaths: [["options"]],
+          annotations: readAnnotations,
+        },
         input: {},
         invalidInputs: [{ unexpected: true }],
         expectedDryRun: {
@@ -85,11 +170,11 @@ const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 lines.on("line", (line) => {
   const message = JSON.parse(line);
   if (message.method === "initialize") {
-    send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } } });
+    send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } } });
   } else if (message.method === "notifications/initialized") {
     initialized = true;
   } else if (message.method === "tools/list") {
-    send({ jsonrpc: "2.0", id: message.id, result: { tools: [{ name: "read_record", inputSchema: { type: "object" } }] } });
+    send({ jsonrpc: "2.0", id: message.id, result: { tools: [${readRecordToolText}] } });
   } else if (message.method === "tools/call") {
     if (typeof message.params.arguments.limit !== "number") {
       send({ jsonrpc: "2.0", id: message.id, result: { isError: true } });
@@ -101,12 +186,12 @@ lines.on("line", (line) => {
       id: message.id,
       result: {
         content: [{ type: "text", text: "dry run" }],
-        structuredContent: {
+        structuredContent: { status: 200, data: {
           dryRun: initialized && environmentIsMinimal,
           validatedInput: message.params.arguments,
           operationPolicy: { authentication: "none", sideEffect: "read", readOnly: true, automaticRetry: false },
           operationSummary: { stepCount: 2, methods: ["GET", "POST"], targetOrigins: ["http://127.0.0.1:4391"], attachmentCount: 0 },
-        },
+        } },
       },
     });
   }
@@ -123,13 +208,13 @@ const send = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 lines.on("line", (line) => {
   const message = JSON.parse(line);
   if (message.method === "initialize") {
-    send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } } });
+    send({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "fixture", version: "1" } } });
   } else if (message.method === "notifications/initialized") {
     initialized = true;
   } else if (message.method === "tools/list") {
     send({ jsonrpc: "2.0", id: message.id, result: { tools: [
-      { name: "list_options", inputSchema: { type: "object" } },
-      { name: "read_record", inputSchema: { type: "object" } },
+      ${listOptionsToolText},
+      ${readRecordToolText},
     ] } });
   } else if (message.method === "tools/call") {
     const args = message.params.arguments;
@@ -144,14 +229,14 @@ lines.on("line", (line) => {
       id: message.id,
       result: {
         content: [{ type: "text", text: "dry run" }],
-        structuredContent: {
+        structuredContent: { status: 200, data: {
           dryRun: initialized && environmentIsMinimal,
           validatedInput: args,
           operationPolicy: { authentication: "none", sideEffect: "read", readOnly: true, automaticRetry: false },
           operationSummary: isOptions
             ? { stepCount: 0, methods: [], targetOrigins: [], attachmentCount: 0 }
             : { stepCount: 2, methods: ["GET", "POST"], targetOrigins: ["http://127.0.0.1:4391"], attachmentCount: 0 },
-        },
+        } },
       },
     });
   }
@@ -218,8 +303,8 @@ describe("isolated MCP stdio dry-run probe", () => {
 
   test("rejects a list with a missing, wrong, or additional tool", async () => {
     const root = await candidate(serverSource.replace(
-      "tools: [{ name: \"read_record\", inputSchema: { type: \"object\" } }]",
-      "tools: [{ name: \"wrong_tool\" }, { name: \"read_record\" }]",
+      `tools: [${readRecordToolText}]`,
+      `tools: [{ name: "wrong_tool" }, ${readRecordToolText}]`,
     ));
 
     await expect(runMcpProtocolProbe(request(root))).resolves.toEqual({
@@ -230,7 +315,7 @@ describe("isolated MCP stdio dry-run probe", () => {
 
   test("locates a missing discovery entry by private tool ordinal", async () => {
     const root = await candidate(multiToolServerSource.replace(
-      '      { name: "list_options", inputSchema: { type: "object" } },\n',
+      `      ${listOptionsToolText},\n`,
       "",
     ));
 
@@ -243,13 +328,52 @@ describe("isolated MCP stdio dry-run probe", () => {
 
   test("rejects duplicate discovery entries even when every expected tool is present", async () => {
     const root = await candidate(multiToolServerSource.replace(
-      '      { name: "read_record", inputSchema: { type: "object" } },',
-      '      { name: "read_record", inputSchema: { type: "object" } },\n      { name: "read_record", inputSchema: { type: "object" } },',
+      `      ${readRecordToolText},`,
+      `      ${readRecordToolText},\n      ${readRecordToolText},`,
     ));
 
     await expect(runMcpProtocolProbe(multiToolRequest(root))).resolves.toEqual({
       passed: false,
       reason: McpProtocolReason.ToolListMismatch,
+    });
+  });
+
+  test.each([
+    ["empty title", McpProtocolReason.ToolDefinitionMismatch, (source: string) => source.replace(JSON.stringify(readRecordTool.title), '""')],
+    ["non-business title", McpProtocolReason.ToolDefinitionMismatch, (source: string) => source.replace(JSON.stringify(readRecordTool.title), '"Read records"')],
+    ["short description", McpProtocolReason.ToolDefinitionMismatch, (source: string) => source.replace(JSON.stringify(readRecordDescription), '"read"')],
+    ["long but semantically vague description", McpProtocolReason.ToolDefinitionMismatch, (source: string) => source.replace(
+      JSON.stringify(readRecordDescription),
+      JSON.stringify("记录管理业务提供丰富的相关信息说明，帮助用户理解记录内容和可用能力。".repeat(5)),
+    )],
+    ["missing input field description", McpProtocolReason.InputSchemaMismatch, (source: string) => source.replace('"description":"Record category"', '"description":""')],
+    ["incorrect required fields", McpProtocolReason.InputSchemaMismatch, (source: string) => source.replace('"required":["category","limit"]', '"required":["category"]')],
+    ["open input object", McpProtocolReason.InputSchemaMismatch, (source: string) => source.replace('"additionalProperties":false', '"additionalProperties":true')],
+    ["missing output schema", McpProtocolReason.OutputSchemaMismatch, (source: string) => source.replace('"outputSchema":', '"removedOutputSchema":')],
+    ["missing required business output", McpProtocolReason.OutputSchemaMismatch, (source: string) => source.replaceAll('"items"', '"records"')],
+    ["incorrect annotations", McpProtocolReason.AnnotationsMismatch, (source: string) => source.replace('"readOnlyHint":true', '"readOnlyHint":false')],
+  ])("rejects tools/list metadata with %s", async (_label, expectedReason, mutate) => {
+    const mutated = mutate(serverSource);
+    expect(mutated).not.toBe(serverSource);
+    const root = await candidate(mutated);
+
+    await expect(runMcpProtocolProbe(request(root))).resolves.toEqual({
+      passed: false,
+      reason: expectedReason,
+      subjectIndex: 0,
+    });
+  });
+
+  test("accepts the MCP 2025-11-25 explicit draft-07 schema form", async () => {
+    const explicitDraftSeven = serverSource
+      .replace('"inputSchema":{"type":', '"inputSchema":{"$schema":"http://json-schema.org/draft-07/schema#","type":')
+      .replace('"outputSchema":{"type":', '"outputSchema":{"$schema":"http://json-schema.org/draft-07/schema#","type":');
+    expect(explicitDraftSeven).not.toBe(serverSource);
+    const root = await candidate(explicitDraftSeven);
+
+    await expect(runMcpProtocolProbe(request(root))).resolves.toEqual({
+      passed: true,
+      reason: McpProtocolReason.Passed,
     });
   });
 
@@ -322,6 +446,26 @@ ${serverSource}
       passed: false,
       reason: McpProtocolReason.InvalidInputAccepted,
       subjectIndex: 0,
+    });
+  });
+
+  test("rejects a JSON-RPC protocol error used for a correctable Tool input error", async () => {
+    const root = await candidate(serverSource.replace(
+      'send({ jsonrpc: "2.0", id: message.id, result: { isError: true } });',
+      'send({ jsonrpc: "2.0", id: message.id, error: { code: -32602, message: "invalid business input" } });',
+    ));
+    await expect(runMcpProtocolProbe(request(root))).resolves.toEqual({
+      passed: false,
+      reason: McpProtocolReason.InvalidInputErrorMismatch,
+      subjectIndex: 0,
+    });
+  });
+
+  test("rejects a probe configured for a superseded protocol version", async () => {
+    const root = await candidate(serverSource);
+    await expect(runMcpProtocolProbe({ ...request(root), protocolVersion: "2025-06-18" as never })).resolves.toEqual({
+      passed: false,
+      reason: McpProtocolReason.InvalidInput,
     });
   });
 

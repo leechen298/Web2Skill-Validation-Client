@@ -17,13 +17,14 @@
     { "id": "M014", "category": "LIVE_VERIFICATION", "weight": 8, "check": "LIVE_VERIFICATION", "gate": true },
     { "id": "M015", "category": "EXPORT_INTEGRITY", "weight": 10, "check": "EXPORT_MANIFEST", "gate": true },
     { "id": "M016", "category": "FUNCTION_RUNTIME", "weight": 10, "check": "FUNCTION_CORE_UNIT", "gate": true },
-    { "id": "M017", "category": "MCP_SKILL", "weight": 10, "check": "MCP_PROTOCOL_DRY_RUN", "gate": true }
+    { "id": "M017", "category": "MCP_SKILL", "weight": 10, "check": "MCP_PROTOCOL_DRY_RUN", "gate": true },
+    { "id": "M018", "category": "PAGE_CONTEXT", "weight": 7, "check": "PAGE_CONTEXT", "gate": true }
   ],
   "gates": [
     { "id": "G005", "metricIds": ["M001", "M002"] },
     { "id": "G001", "metricIds": ["M010", "M015"] },
     { "id": "G002", "metricIds": ["M003", "M004", "M005", "M006"] },
-    { "id": "G003", "metricIds": ["M007", "M008", "M009", "M017"] },
+    { "id": "G003", "metricIds": ["M007", "M008", "M009", "M017", "M018"] },
     { "id": "G006", "metricIds": ["M016"] },
     { "id": "G004", "metricIds": ["M011", "M012", "M013", "M014"] }
   ]
