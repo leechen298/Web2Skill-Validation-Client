@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "v1",
+  "metrics": [
+    { "id": "M001", "category": "STRUCTURE", "weight": 5, "check": "ARTIFACT_SET", "gate": true },
+    { "id": "M002", "category": "STRUCTURE", "weight": 8, "check": "OPERATION_SCHEMA", "gate": true },
+    { "id": "M003", "category": "INPUT_CONTRACT", "weight": 7, "check": "INPUT_CONTRACT", "gate": true },
+    { "id": "M004", "category": "REQUEST_CHAIN", "weight": 10, "check": "REQUEST_CHAIN", "gate": true },
+    { "id": "M005", "category": "BINDING", "weight": 9, "check": "BINDINGS", "gate": true },
+    { "id": "M006", "category": "SOURCE_PROVENANCE", "weight": 7, "check": "SOURCE_PROVENANCE", "gate": true },
+    { "id": "M007", "category": "STRUCTURE", "weight": 6, "check": "FUNCTION_CORE", "gate": true },
+    { "id": "M008", "category": "MCP_SKILL", "weight": 7, "check": "MCP_TOOL", "gate": true },
+    { "id": "M009", "category": "MCP_SKILL", "weight": 6, "check": "SKILL_CONTRACT", "gate": true },
+    { "id": "M010", "category": "SECRET_SAFETY", "weight": 10, "check": "SECRET_SAFETY", "gate": true },
+    { "id": "M011", "category": "EVIDENCE", "weight": 7, "check": "EVIDENCE_COVERAGE", "gate": true },
+    { "id": "M012", "category": "PREFLIGHT", "weight": 8, "check": "PREFLIGHT", "gate": true },
+    { "id": "M013", "category": "PREFLIGHT", "weight": 6, "check": "APPROVAL", "gate": true },
+    { "id": "M014", "category": "LIVE_VERIFICATION", "weight": 8, "check": "LIVE_VERIFICATION", "gate": true },
+    { "id": "M015", "category": "EXPORT_INTEGRITY", "weight": 10, "check": "EXPORT_MANIFEST", "gate": true }
+  ],
+  "gates": [
+    { "id": "G001", "metricIds": ["M010", "M015"] },
+    { "id": "G002", "metricIds": ["M003", "M004", "M005", "M006"] },
+    { "id": "G003", "metricIds": ["M007", "M008", "M009"] },
+    { "id": "G004", "metricIds": ["M011", "M012", "M013", "M014"] }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "v1",
+  "alias": "C001",
+  "privateName": "企业供应商目录与准入状态查询",
+  "businessDomain": "企业间接采购与供应商治理",
+  "expectedProvenance": [
+    { "field": "keyword", "source": "provided" },
+    { "field": "scenario", "source": "provided" },
+    { "field": "purchaseType", "source": "provided" },
+    { "field": "serviceProvince", "source": "provided" },
+    { "field": "serviceCity", "source": "provided" },
+    { "field": "ownerUnit", "source": "context" },
+    { "field": "policyCategory", "source": "prior_response" },
+    { "field": "sortBy", "source": "constant" }
+  ],
+  "requiredArtifacts": [
+    "function-core/operation.json",
+    "function-core/validation-receipt.json",
+    "function-core/index.mjs",
+    "mcp-tool/index.mjs",
+    "SKILL.md",
+    "capability-draft.json",
+    "preflight-report.json",
+    "approval-audit.json",
+    "live-verification.json",
+    "export-manifest.json"
+  ]
+}

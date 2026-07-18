@@ -1,0 +1,15 @@
+{
+  "schemaVersion": "v1",
+  "cases": [
+    {
+      "name": "enterprise-supplier-catalog-search",
+      "alias": "C001",
+      "directory": "enterprise-procurement-record-search"
+    },
+    {
+      "name": "enterprise-procurement-request-create",
+      "alias": "C002",
+      "directory": "enterprise-procurement-request-create"
+    }
+  ]
+}

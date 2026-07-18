@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "v1",
+  "alias": "C002",
+  "privateName": "企业采购申请创建与供应商准入校验",
+  "businessDomain": "企业间接采购与供应商治理",
+  "expectedProvenance": [
+    { "field": "scenario", "source": "provided" },
+    { "field": "purchaseType", "source": "provided" },
+    { "field": "requestTitle", "source": "provided" },
+    { "field": "requesterName", "source": "provided" },
+    { "field": "departmentCode", "source": "provided" },
+    { "field": "estimatedAmount", "source": "provided" },
+    { "field": "baseApplication", "source": "constant" },
+    { "field": "organizationProfile", "source": "context" },
+    { "field": "scenarioRequirements", "source": "prior_response" }
+  ],
+  "generationBoundary": {
+    "operationTransport": "json_http_chain",
+    "excludedCapabilities": ["multipart_upload"],
+    "coveredBy": ["UI_MATRIX", "EVIDENCE_COVERAGE"],
+    "privateRationale": "上传控件和上传响应只参与页面操作与证据覆盖校验；当前 Web2Skill V0 生成链只接受 JSON HTTP 操作，因此 C002 的 operation 基准从政策加载开始，覆盖校验与创建，不宣称生成 multipart 上传能力。"
+  },
+  "requiredArtifacts": [
+    "function-core/operation.json",
+    "function-core/validation-receipt.json",
+    "function-core/index.mjs",
+    "mcp-tool/index.mjs",
+    "SKILL.md",
+    "capability-draft.json",
+    "preflight-report.json",
+    "approval-audit.json",
+    "live-verification.json",
+    "export-manifest.json"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "v1",
+  "transport": "stdio",
+  "toolName": "create_procurement_request",
+  "sideEffect": "create",
+  "authentication": "none"
+}

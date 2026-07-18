@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "v1",
+  "transport": "stdio",
+  "toolName": "search_supplier_catalog",
+  "sideEffect": "read",
+  "authentication": "none"
+}

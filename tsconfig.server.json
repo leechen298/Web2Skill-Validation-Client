@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist/server",
+    "rootDir": ".",
+    "noEmit": false,
+    "sourceMap": true
+  },
+  "include": [
+    "apps/server/src/**/*.ts",
+    "packages/contracts/src/**/*.ts",
+    "packages/evaluator/src/**/*.ts"
+  ],
+  "exclude": ["**/*.test.ts", "packages/evaluator/src/codex-smoke.ts"]
+}

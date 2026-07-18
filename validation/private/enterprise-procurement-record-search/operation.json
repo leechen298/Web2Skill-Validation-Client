@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "v0",
+  "recordingId": "private-procurement-table",
+  "name": "search_supplier_catalog",
+  "description": "按组织区域、目录分类与检索条件查询供应商目录并读取准入详情",
+  "authentication": "none",
+  "inputs": [
+    { "name": "keyword", "description": "供应商目录检索词", "type": "string", "required": true, "evidenceRefs": ["private:table:keyword"] },
+    { "name": "scenario", "description": "采购场景", "type": "string", "required": true, "evidenceRefs": ["private:table:scenario"] },
+    { "name": "purchaseType", "description": "采购类型", "type": "string", "required": true, "evidenceRefs": ["private:table:purchase-type"] },
+    { "name": "serviceProvince", "description": "供应商服务省份", "type": "string", "required": true, "evidenceRefs": ["private:table:service-province"] },
+    { "name": "serviceCity", "description": "省份联动后选择的供应商服务城市", "type": "string", "required": true, "evidenceRefs": ["private:table:service-city"] },
+    { "name": "page", "description": "页码", "type": "number", "required": true, "evidenceRefs": ["private:table:page"] },
+    { "name": "pageSize", "description": "每页数量", "type": "number", "required": true, "evidenceRefs": ["private:table:page-size"] }
+  ],
+  "steps": [
+    {
+      "stepId": "loadProcurementPolicy",
+      "method": "GET",
+      "authentication": "none",
+      "url": "http://validation.invalid/api/procurement/policies",
+      "headers": {},
+      "bindings": [
+        { "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] },
+        { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] }
+      ],
+      "successStatusCodes": [200],
+      "evidenceRefs": ["private:table:conditional-options"]
+    },
+    {
+      "stepId": "loadServiceCities",
+      "method": "GET",
+      "authentication": "none",
+      "url": "http://validation.invalid/api/service-locations/cities",
+      "headers": {},
+      "bindings": [
+        { "source": { "kind": "input", "inputName": "serviceProvince" }, "location": "query", "path": ["province"] }
+      ],
+      "successStatusCodes": [200],
+      "evidenceRefs": ["private:table:service-city-options"]
+    },
+    {
+      "stepId": "searchSuppliers",
+      "method": "GET",
+      "authentication": "none",
+      "url": "http://validation.invalid/api/suppliers",
+      "headers": {},
+      "bindings": [
+        { "source": { "kind": "input", "inputName": "keyword" }, "location": "query", "path": ["keyword"] },
+        { "source": { "kind": "input", "inputName": "scenario" }, "location": "query", "path": ["scenario"] },
+        { "source": { "kind": "input", "inputName": "purchaseType" }, "location": "query", "path": ["purchaseType"] },
+        { "source": { "kind": "input", "inputName": "serviceProvince" }, "location": "query", "path": ["serviceProvince"] },
+        { "source": { "kind": "input", "inputName": "serviceCity" }, "location": "query", "path": ["serviceCity"] },
+        { "source": { "kind": "input", "inputName": "page" }, "location": "query", "path": ["page"] },
+        { "source": { "kind": "input", "inputName": "pageSize" }, "location": "query", "path": ["pageSize"] }
+      ],
+      "successStatusCodes": [200],
+      "evidenceRefs": ["private:table:query"]
+    },
+    {
+      "stepId": "loadSupplierDetail",
+      "method": "GET",
+      "authentication": "none",
+      "url": "http://validation.invalid/api/suppliers/{supplierId}",
+      "headers": {},
+      "bindings": [
+        {
+          "source": { "kind": "prior_response", "stepId": "searchSuppliers", "path": ["items", "0", "id"] },
+          "location": "path",
+          "path": ["supplierId"]
+        }
+      ],
+      "successStatusCodes": [200],
+      "evidenceRefs": ["private:table:detail"]
+    }
+  ],
+  "outputStepId": "loadSupplierDetail",
+  "successRule": {
+    "kind": "http_status_and_output",
+    "outputRequired": true,
+    "forbiddenOutputKeys": ["error", "failure"],
+    "requiredOutputPaths": [["supplier"]],
+    "evidenceRefs": ["private:table:success"]
+  },
+  "sideEffect": "read",
+  "evidenceRefs": ["private:table:operation"]
+}
