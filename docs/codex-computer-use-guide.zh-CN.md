@@ -159,13 +159,13 @@ C002 的能力包包含独立 `upload_procurement_attachment` Tool，但标准�
 pnpm validate -- --case <case> --candidate <web2skill-export-dir> --out <report-dir>
 ```
 
-编排器只把生成的公共 `report.json` 路径或内容交给 Web2Skill。不得把 Validation Client 路径、命令工作目录、私有 case 名、基准文件或内部评估日志发送给 Web2Skill。
+编排器只把生成的公共 `report.json` 与 `report.zh-CN.md` 路径或内容交给 Web2Skill。不得把 Validation Client 路径、命令工作目录、私有 case 名、基准文件或内部评估日志发送给 Web2Skill。
 
-评估器会在隔离子进程中逐项执行候选具名 Function 的私有成功/失败向量，并以直接入口真实启动候选 MCP：完成 stdio `initialize`，核对 `tools/list` 与能力包的精确全集，再逐 Tool 执行有效 direct-arguments dry-run 和非法输入拒绝。local Tool 必须证明 0 HTTP；不得为追求通过而在浏览器或真实接口上复现私有输入。
+评估器会先独立核对候选 `PAGE.md`、`MCP.zh-CN.md` 和 `SKILL.md`：页面介绍必须说明页面目标、区域、动态依赖、能力边界和逐写 Tool 安全规则；MCP 手册必须逐 Tool 给出完整调用契约；Skill 必须逐 Tool 说明选择、handoff、跳过/停止和自由组合。随后评估器在隔离子进程中逐项执行候选具名 Function 的私有成功/失败向量，并以直接入口真实启动候选 MCP：完成 stdio `initialize`，核对 `tools/list` 与能力包的精确全集，再逐 Tool 执行有效 direct-arguments dry-run 和非法输入拒绝。local Tool 必须证明 0 HTTP；不得为追求通过而在浏览器或真实接口上复现私有输入。
 
 C001 还要核对指导型 Skill 至少支持“只列选项、只取政策、搜索、已知 ID 详情”等不同组合，不能要求每次跑满全部 8 个 Tool。C002 除指导型 Skill 外，还要核对 `validate -> 与正文和 checkId 绑定的动作时确认 -> create 一次` 的受约束子图；确认 owner、正文一致性、不自动重试必须由实际运行层证明，不能只靠 Skill 文案。
 
-公开报告中的 `G006` 表示逐 Function runtime，`G003` 聚合多 Tool MCP/Skill/Workflow 静态契约和 MCP stdio dry-run。每个失败指标还必须输出闭集 finding，至少包含失败产物、检查类别和原因；必要时只带私有 Tool/Function/Workflow/行为集合中的位置。finding 不得包含 Tool 名、具体向量 ID、字段、请求、响应或期望值，也不提供优化建议。
+公开报告中的 `G006` 表示逐 Function runtime，`G003` 聚合多 Tool MCP/Skill/Workflow、`M018 / PAGE_CONTEXT`、`M019 / MCP_DOCUMENTATION` 和 MCP stdio dry-run。每个失败指标还必须输出闭集 finding，至少包含失败产物、检查类别和原因；必要时只带私有 Tool/Function/Workflow/行为集合中的位置。finding 不得包含 Tool 名、具体向量 ID、字段、请求、响应或期望值，也不提供优化建议；公共报告也不得包含私有权重。
 
 ## 中止条件
 

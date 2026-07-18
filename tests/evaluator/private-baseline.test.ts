@@ -136,4 +136,25 @@ describe("private reference capability bundles", () => {
       "INVALID_BASELINE",
     );
   });
+
+  test("rejects a PAGE metric that is renamed, non-gating, or not referenced by a gate", async () => {
+    for (const mutation of ["renamed", "non-gating", "unreferenced"] as const) {
+      const copiedRoot = await copiedPrivateRoot();
+      const assertionsPath = path.join(copiedRoot, "enterprise-procurement-record-search/assertions.json");
+      const assertions = JSON.parse(await readFile(assertionsPath, "utf8")) as {
+        metrics: Array<{ id: string; check: string; gate: boolean }>;
+        gates: Array<{ metricIds: string[] }>;
+      };
+      const pageMetric = assertions.metrics.find((metric) => metric.check === "PAGE_CONTEXT")!;
+      if (mutation === "renamed") pageMetric.id = "M099";
+      if (mutation === "non-gating") pageMetric.gate = false;
+      if (mutation === "unreferenced") {
+        for (const gate of assertions.gates) gate.metricIds = gate.metricIds.filter((id) => id !== pageMetric.id);
+      }
+      await writeFile(assertionsPath, `${JSON.stringify(assertions, null, 2)}\n`, "utf8");
+      await expect(loadPrivateBaseline(copiedRoot, "enterprise-supplier-catalog-search")).rejects.toThrow(
+        "INVALID_BASELINE",
+      );
+    }
+  });
 });

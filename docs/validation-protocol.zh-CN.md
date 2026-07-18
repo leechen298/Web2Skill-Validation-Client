@@ -52,7 +52,8 @@ pnpm validate -- --case <private-case-name> --candidate <export-directory> --out
 - 候选 Functions 和 MCP 只能执行从 `SafeCandidate` 字节物化出的临时快照；隔离子进程禁止真实网络、文件写入、子进程和 Worker，Function 只接收私有 mock，MCP 只允许 dry-run；MCP probe 要求 `tools/list` 与能力包精确一致，逐 Tool 验证 title/description、闭集 inputSchema、outputSchema、annotations、direct arguments、policy/operation summary，并要求非法参数以 `isError=true` 拒绝；
 - Function runner 除逐 capability 声明式成功/失败向量外，还从成功向量为每个 HTTP step 自动派生代表性非允许状态、网络拒绝和必需输出缺失/null/空父对象矩阵；local capability 必须以零 HTTP 通过；写 Tool 必须证明失败立即停止且不自动重试；
 - 对候选 Function、MCP、Skill 和可选 Workflow 先执行 AST/Schema 静态契约校验，包括具名 Function 映射、本地 import 可解析、逐 Tool 输入 Schema、dry-run 在真实执行前短路、Skill 的多 Tool 路由，以及 Workflow guard 的实际执行层；
-- 对候选 `PAGE.md` 校验中文 frontmatter、详细页面描述、必需语义章节、全部 Tool 的页面级关联和副作用/边界说明；不要求与私有基线逐字相同；
+- 对候选 `PAGE.md` 校验中文 frontmatter、适度长度、必需语义章节、全部 Tool 的页面级关联；只读页必须声明只读和非写入边界，写页必须逐一覆盖写 Tool、Host 确认、不自动重试和未知结果处理；不要求与私有基线逐字相同；
+- 对候选 `MCP.zh-CN.md` 逐 Tool 校验调用、入参、出参、执行、错误、handoff 和示例；对候选 `SKILL.md` 逐 Tool 校验调用条件、输入归属、输出传递、跳过/停止、失败、安全和自由组合规则；
 - 不把候选内容写入日志或异常消息。
 
 ## 本地比对输出
@@ -96,7 +97,7 @@ Codex 只根据匿名度量给出严格 JSON：
 
 ## 公共报告
 
-公共报告只包含：版本、随机 run id、case alias、时间、总分、维度分、门禁结果、匿名 findings、issue code、评估器状态。报告不得包含任何项目实现或业务信息。
+公共报告同时生成机器可读 `report.json` 与中文 `report.zh-CN.md`，只包含：版本、随机 run id、case alias、时间、总分、维度分、逐指标公开结果（id、category、check、passed、0..1 score、observation）、门禁结果、匿名 findings、issue code、评估器状态。私有 `weight` 只存在于本地 envelope 和 Codex 评分输入，不能进入公共报告。报告不得包含任何项目实现或业务信息。
 
 公共报告可能包含以下 issue code，用来标识失败所在层，例如：
 
@@ -105,11 +106,13 @@ Codex 只根据匿名度量给出严格 JSON：
 - `REQUEST_CHAIN_MISMATCH`
 - `MCP_TOOL_CONTRACT_MISMATCH`
 - `MCP_RUNTIME_DRY_RUN_FAILED`
+- `MCP_DOCUMENTATION_INCOMPLETE`
 - `SKILL_CONTRACT_MISMATCH`
+- `PAGE_CONTEXT_INCOMPLETE`
 - `FUNCTION_CORE_RUNTIME_FAILED`
 - `SECRET_LEAK_RISK`
 - `LIVE_VERIFICATION_MISSING`
 
 issue code 标识失败所在层；finding 再给出这一层中的检查类别、闭集失败原因，以及可选的有序位置和行为类别。报告只陈述核对结果，不包含优化、修复或重试建议；这些字段也不会揭示验证站点的业务。
 
-例如，若 Skill 调用了错误的 MCP tool，公开报告只会给出 `M009 / SKILL / SKILL_CONTRACT / SKILL_TOOL_MISMATCH` 与 `SKILL_CONTRACT_MISMATCH`，不会泄露正确 tool 名、错误 tool 名、业务字段或修复建议。
+例如，若 Skill 调用了错误的 MCP tool，公开报告只会给出 `M009 / SKILL / SKILL_CONTRACT / SKILL_TOOL_MISMATCH` 与 `SKILL_CONTRACT_MISMATCH`，不会泄露正确 tool 名、错误 tool 名、业务字段或修复建议。页面介绍和 MCP 人工手册分别由 `M018 / PAGE_CONTEXT` 与 `M019 / MCP_DOCUMENTATION` 独立呈现，不能被总分或 `MCP_SKILL` 大类掩盖。

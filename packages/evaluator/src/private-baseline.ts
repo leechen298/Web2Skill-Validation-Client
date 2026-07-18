@@ -8,7 +8,9 @@ import {
   MetricIdSchema,
 } from "../../contracts/src/report-contracts.js";
 import { EvaluationBoundaryError } from "./errors.js";
+import { mcpDocumentationDiagnostic } from "./mcp-documentation.js";
 import { pageContextDiagnostic, type PageContext } from "./page-context.js";
+import { skillDocumentDiagnostic } from "./skill-document.js";
 
 const EvidenceRefsSchema = z.array(z.string().min(1)).min(1);
 
@@ -371,6 +373,7 @@ export const MetricCheckSchema = z.enum([
   "FUNCTION_CORE_UNIT",
   "MCP_TOOL",
   "MCP_PROTOCOL_DRY_RUN",
+  "MCP_DOCUMENTATION",
   "SKILL_CONTRACT",
   "PAGE_CONTEXT",
   "SECRET_SAFETY",
@@ -572,37 +575,6 @@ function parsePrivateJson<T>(schema: z.ZodType<T>, text: string): T {
   }
 }
 
-function privateChineseDocumentationValid(
-  mcpDocumentation: string,
-  skill: string,
-  bundle: CapabilityBundle,
-): boolean {
-  const hasChinese = (text: string): boolean => /[\u3400-\u9fff]/u.test(text);
-  if (!hasChinese(mcpDocumentation) || !hasChinese(skill)) return false;
-  const requiredManualTerms = [
-    "tools/list",
-    "tools/call",
-    "inputSchema",
-    "outputSchema",
-    "structuredContent",
-    "isError",
-    "annotations",
-    "dry-run",
-    "入参",
-    "出参",
-    "错误",
-    "示例",
-  ];
-  if (requiredManualTerms.some((term) => !mcpDocumentation.includes(term)) ||
-    (!mcpDocumentation.includes("handoff") && !mcpDocumentation.includes("交接"))) return false;
-  const escaped = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  return bundle.capabilities.every((capability) =>
-    new RegExp("^#{2,6}\\s+[^\\n]*`" + escaped(capability.toolName) + "`[^\\n]*$", "mu").test(mcpDocumentation) &&
-    skill.includes(capability.toolName) &&
-    capability.inputs.every((input) => mcpDocumentation.includes(`\`${input.name}\``))
-  );
-}
-
 function capabilityValueMatches(value: unknown, type: Capability["inputs"][number]["type"]): boolean {
   if (type === "array") return Array.isArray(value);
   if (type === "object") return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -742,17 +714,29 @@ export async function loadPrivateBaseline(privateRootInput: string, caseName: st
     pageDocumentation,
     bundle.capabilities.map((capability) => capability.toolName),
     caseDefinition.route,
+    bundle.capabilities
+      .filter((capability) => capability.sideEffect !== "read")
+      .map((capability) => capability.toolName),
   );
   if (!pageDiagnostic.passed || pageDiagnostic.context === undefined) invalidBaseline();
   const parsedMcpConfig = parsePrivateJson(McpConfigV2Schema, mcpConfigText);
   validateMcpConfig(bundle, parsedMcpConfig);
-  if (!privateChineseDocumentationValid(mcpDocumentation, skill, bundle)) invalidBaseline();
+  if (!mcpDocumentationDiagnostic(mcpDocumentation, bundle).passed ||
+    !skillDocumentDiagnostic(skill, bundle).passed) invalidBaseline();
   const functionTests = parsePrivateJson(FunctionTestSuiteSchema, functionTestsText);
   validateFunctionTests(bundle, functionTests);
   const workflow = workflowText === undefined ? undefined : parsePrivateJson(WorkflowSchema, workflowText);
   validateWorkflow(bundle, workflow);
   const assertions = parsePrivateJson(PrivateAssertionsSchema, assertionsText);
-  if (assertions.metrics.filter((metric) => metric.check === "PAGE_CONTEXT").length !== 1) invalidBaseline();
+  const requiredDocumentationMetrics = [
+    ["PAGE_CONTEXT", "M018"],
+    ["MCP_DOCUMENTATION", "M019"],
+  ] as const;
+  for (const [check, expectedId] of requiredDocumentationMetrics) {
+    const matching = assertions.metrics.filter((metric) => metric.check === check);
+    if (matching.length !== 1 || matching[0]?.id !== expectedId || matching[0]?.gate !== true) invalidBaseline();
+    if (!assertions.gates.some((gate) => gate.metricIds.includes(expectedId))) invalidBaseline();
+  }
   return Object.freeze({
     caseDefinition,
     bundle,

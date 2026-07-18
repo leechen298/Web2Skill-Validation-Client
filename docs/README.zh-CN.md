@@ -82,7 +82,7 @@ Transfer, TreeSelect, Upload, Textarea
 - 候选每个 Function 必须通过隔离成功/失败向量，候选 MCP 必须通过隔离 stdio 精确 tools/list、标准 Tool 自描述元数据、逐 Tool direct-arguments dry-run 和非法参数 `isError=true`；
 - 候选包经过大小、文件数、符号链接、路径穿越、敏感值和 Schema 门禁；
 - Codex 只接收脱敏度量，输出只能落在严格枚举 Schema；
-- 公共报告通过泄漏扫描，且不含源码、业务说明、路径、字段和值；
+- 公共 JSON/中文报告包含逐指标与匿名 finding，可单独核对 PAGE、MCP 人工手册和 SKILL；两份报告都通过泄漏扫描，不含私有权重、源码、业务说明、路径、字段和值；
 - 单测、接口测试、构建和浏览器 E2E 全部通过。
 
 2026-07-16 的 C001、C002 `PASS / 100` 仅针对现已废止的“每个页面一个编排型 MCP Tool”基线。该结果只能证明旧 evaluator 与旧 Golden 候选闭环，不能证明当前“独立可组合 MCP Tools + 指导型 Skill / 约束型 Workflow”目标已经实现。自 2026-07-17 起，该结果仅保留为历史记录，不计入当前通过状态。

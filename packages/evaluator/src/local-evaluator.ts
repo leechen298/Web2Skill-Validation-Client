@@ -31,8 +31,6 @@ import {
   mcpBundleContractDiagnostic,
   mcpToolContract,
   mcpToolContractDiagnostic,
-  skillBundleContract,
-  skillBundleContractDiagnostic,
   skillContract,
   skillContractDiagnostic,
   sourceProvenanceContract,
@@ -43,8 +41,10 @@ import {
   type FunctionUnitVector,
 } from "./function-unit-runner.js";
 import { EvaluationBoundaryError } from "./errors.js";
+import { mcpDocumentationDiagnostic } from "./mcp-documentation.js";
 import { McpProtocolReason, runMcpProtocolProbe } from "./mcp-protocol-runner.js";
 import { pageContextDiagnostic } from "./page-context.js";
+import { skillDocumentContract, skillDocumentDiagnostic } from "./skill-document.js";
 
 const CapabilityDraftViewSchema = z
   .object({
@@ -146,6 +146,7 @@ type CandidateViews = Readonly<{
   page: string | undefined;
   functionCore: string | undefined;
   mcpSource: string | undefined;
+  mcpDocumentation: string | undefined;
   skill: string | undefined;
   workflow: ConstrainedWorkflow | undefined;
   capabilityDraft: z.infer<typeof CapabilityDraftViewSchema> | undefined;
@@ -297,6 +298,7 @@ function parseCandidateViews(candidate: SafeCandidate): CandidateViews {
     page: candidateText(candidate, "PAGE.md"),
     functionCore: candidateText(candidate, "function-core/index.mjs"),
     mcpSource: candidateText(candidate, "mcp-tool/index.mjs"),
+    mcpDocumentation: candidateText(candidate, "MCP.zh-CN.md"),
     skill: candidateText(candidate, "SKILL.md"),
     workflow: safeParse(WorkflowSchema, candidateJson(candidate, "workflow.json")),
     capabilityDraft: safeParse(CapabilityDraftViewSchema, candidateJson(candidate, "capability-draft.json")),
@@ -733,6 +735,8 @@ function missingForCheck(check: PrivateMetricAssertion["check"], views: Candidat
     case "MCP_TOOL":
     case "MCP_PROTOCOL_DRY_RUN":
       return views.mcpSource === undefined;
+    case "MCP_DOCUMENTATION":
+      return views.mcpDocumentation === undefined;
     case "SKILL_CONTRACT":
       return views.skill === undefined;
     case "PAGE_CONTEXT":
@@ -793,11 +797,13 @@ function evaluateCheck(
       );
     case "MCP_PROTOCOL_DRY_RUN":
       return views.mcpSource !== undefined && mcpProtocolPassed;
+    case "MCP_DOCUMENTATION":
+      return views.bundle !== undefined && mcpDocumentationDiagnostic(views.mcpDocumentation, views.bundle).passed;
     case "SKILL_CONTRACT":
       return (
         views.skill !== undefined &&
         bundle !== undefined &&
-        skillBundleContract(views.skill, bundle) &&
+        skillDocumentContract(views.skill, bundle) &&
         workflowContractMatches(views.workflow, bundle, baseline)
       );
     case "PAGE_CONTEXT":
@@ -805,6 +811,9 @@ function evaluateCheck(
         views.page,
         baseline.bundle.capabilities.map((capability) => capability.toolName),
         baseline.pageContext.route,
+        baseline.bundle.capabilities
+          .filter((capability) => capability.sideEffect !== "read")
+          .map((capability) => capability.toolName),
       ).passed;
     case "SECRET_SAFETY":
       return bundle !== undefined && bundleSecretsSafe(bundle) && candidateFilesSecretsSafe(candidate);
@@ -1149,9 +1158,13 @@ function mcpStaticReason(reason: string): FindingReason {
 function skillReason(reason: string): FindingReason {
   const reasons: Record<string, FindingReason> = {
     SKILL_FRONTMATTER_INVALID: "SKILL_FRONTMATTER_MISMATCH",
+    SKILL_CONTENT_INCOMPLETE: "SKILL_CONTENT_INCOMPLETE",
+    SKILL_SECTION_MISSING: "SKILL_SECTION_MISSING",
     SKILL_TOOL_MISMATCH: "SKILL_TOOL_MISMATCH",
     SKILL_TOOL_SET_MISMATCH: "SKILL_TOOL_MISMATCH",
+    SKILL_TOOL_GUIDANCE_INCOMPLETE: "SKILL_TOOL_GUIDANCE_INCOMPLETE",
     SKILL_CAPABILITY_ROUTING_MISMATCH: "SKILL_INPUTS_MISMATCH",
+    SKILL_HANDOFF_MISMATCH: "SKILL_HANDOFF_MISMATCH",
     SKILL_FREE_COMBINATION_MISSING: "SKILL_WORKFLOW_MISMATCH",
     SKILL_INPUTS_MISMATCH: "SKILL_INPUTS_MISMATCH",
     SKILL_WORKFLOW_MISSING: "SKILL_WORKFLOW_MISMATCH",
@@ -1161,6 +1174,7 @@ function skillReason(reason: string): FindingReason {
     SKILL_SIDE_EFFECT_MISMATCH: "SKILL_SIDE_EFFECT_MISMATCH",
     SKILL_CONFIRMATION_MISSING: "SKILL_CONFIRMATION_MISMATCH",
     SKILL_NO_RETRY_MISSING: "SKILL_NO_RETRY_MISSING",
+    SKILL_EXAMPLES_INCOMPLETE: "SKILL_EXAMPLES_INCOMPLETE",
   };
   return reasons[reason] ?? "SKILL_CONTRACT_MISMATCH";
 }
@@ -1296,19 +1310,42 @@ function findingsForFailedMetric(
         behavior: mcpRuntimeBehavior(mcpFact.reason),
         ...(mcpFact.subjectIndex === undefined ? {} : { subject_index: mcpFact.subjectIndex }),
       }];
+    case "MCP_DOCUMENTATION": {
+      const diagnostic = views.bundle === undefined
+        ? { passed: false, reason: "MCP_DOCUMENTATION_CONTENT_INCOMPLETE" as const }
+        : mcpDocumentationDiagnostic(views.mcpDocumentation, views.bundle);
+      return [{
+        ...base,
+        artifact: "MCP_DOCUMENTATION",
+        reason: diagnostic.reason === "MCP_DOCUMENTATION_PASSED"
+          ? "MCP_DOCUMENTATION_CONTENT_INCOMPLETE"
+          : diagnostic.reason,
+        ...(diagnostic.subjectIndex === undefined ? {} : { subject_index: diagnostic.subjectIndex }),
+      }];
+    }
     case "SKILL_CONTRACT": {
       if (views.skill === undefined) return [{ ...base, artifact: "SKILL", reason: "ARTIFACT_MISSING" }];
       const diagnostic = views.bundle === undefined
         ? { passed: false, reason: "SKILL_CONTRACT_MISMATCH" }
-        : skillBundleContractDiagnostic(views.skill, views.bundle);
+        : skillDocumentDiagnostic(views.skill, views.bundle);
       const workflowMatches = views.bundle !== undefined && workflowContractMatches(views.workflow, views.bundle, baseline);
-      return [{ ...base, artifact: "SKILL", reason: workflowMatches ? skillReason(diagnostic.reason) : "SKILL_CONTRACT_MISMATCH" }];
+      return [{
+        ...base,
+        artifact: "SKILL",
+        reason: workflowMatches ? skillReason(diagnostic.reason) : "SKILL_CONTRACT_MISMATCH",
+        ...("subjectIndex" in diagnostic && diagnostic.subjectIndex !== undefined
+          ? { subject_index: diagnostic.subjectIndex }
+          : {}),
+      }];
     }
     case "PAGE_CONTEXT": {
       const diagnostic = pageContextDiagnostic(
         views.page,
         baseline.bundle.capabilities.map((capability) => capability.toolName),
         baseline.pageContext.route,
+        baseline.bundle.capabilities
+          .filter((capability) => capability.sideEffect !== "read")
+          .map((capability) => capability.toolName),
       );
       return [{
         ...base,
@@ -1351,6 +1388,7 @@ export async function buildAnonymousEnvelope(candidate: SafeCandidate, baseline:
     return {
       id: assertion.id,
       category: assertion.category,
+      check: assertion.check,
       passed,
       score: passed ? 1 : 0,
       weight: assertion.weight,

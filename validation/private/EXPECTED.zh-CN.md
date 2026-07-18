@@ -44,12 +44,12 @@ Tool 不是按内部函数或请求数量机械划分。`readJson`、Header 构�
 
 ## 3. 通用人工审核顺序
 
-1. 先核对中文 `PAGE.md` 是否能让 Agent 独立理解页面定位、用户目标、页面区域、动态依赖、可用能力、副作用、边界与推荐起点；只写标题、路由或控件清单不得通过。
+1. 先核对中文 `PAGE.md` 是否能让 Agent 独立理解页面定位、用户目标、页面区域、动态依赖、可用能力、副作用、边界与推荐起点；只写标题、路由或控件清单不得通过。只读页必须明确只读和非写入边界且不能出现相反陈述；写入页必须按每个写 Tool 分别说明副作用、Host 确认、禁止自动重试和结果未知时的人工核查。
 2. 核对页面候选能力是否都有 `Tool / Resource / Schema / 不暴露` 决策和理由。
 3. 核对 `capability-bundle.json` 的能力集合、local/http 类型与 handoff。
 4. 核对每个 Tool 是否有一个具名 Function、独立输入输出和成功/失败向量。
 5. 真实启动 MCP，确认 `tools/list` 是精确完整集合，无缺失、重复或额外大 Tool；每项 title 必须包含足以跨 Server 消歧的业务域和动作，description 必须写清业务对象、调用时机、关键输入、核心输出/handoff、HTTP 或副作用；同时有带字段说明的闭集 `inputSchema`、匹配 `structuredContent` 的 `outputSchema` 和准确 annotations；逐 Tool 进行 direct-arguments dry-run，非法参数必须返回 `isError=true`。
-6. 核对中文 `MCP.zh-CN.md` 与中文 `SKILL.md`；MCP 文档必须逐 Tool 写清标准调用、入参、出参、请求、错误、dry-run、handoff 和示例，并与 `tools/list` 元数据一致；Skill 必须支持最小调用与自由组合，不能退化成固定大流程。
+6. 核对中文 `MCP.zh-CN.md` 与中文 `SKILL.md`；MCP 文档必须逐 Tool 写清标准调用、入参、出参、请求、错误、dry-run、handoff 和示例，并与 `tools/list` 元数据一致；Skill 必须逐 Tool 写清调用时机、输入来源、输出用途、handoff、跳过/停止、副作用与失败处理，同时支持最小调用与自由组合，不能退化成固定大流程。
 7. 若存在 `workflow.json`，核对每项 guard 的 enforcement owner 和可执行证据；只有文案没有门禁不得通过。
 8. 最后核对 evidence、preflight、approval、live verification 和 manifest 的来源及 hash 绑定。
 
@@ -203,6 +203,8 @@ Workflow JSON、Function 私有向量、MCP annotations、Skill 失败处理和�
 | Skill | 多 Tool 引用、章节和安全静态契约 | 仍需人工判断陌生 Agent 是否能自由组合 |
 | Workflow | Schema、binding、guard 与对应向量/门禁 | 用户确认仍由 Host 证据证明 |
 | live verification | 结构和 hash | 必须区分独立证据与候选自报 |
+
+`PAGE.md`、`MCP.zh-CN.md` 与 `SKILL.md` 必须分别作为候选门禁，而不是只检查文件存在：`M018 / PAGE_CONTEXT` 负责页面介绍，`M019 / MCP_DOCUMENTATION` 负责逐 Tool 人工手册，`M009 / SKILL_CONTRACT` 负责组合知识。公共 JSON 和中文报告必须保留这三项的匿名结果与闭集 failure coordinate，但不得公开私有权重或任何页面/Tool/字段/代码内容。
 
 公开 findings 只能使用产物、检查、闭集原因和可选 `subject_index/behavior`。`subject_index` 可以表示私有 Tool、Function、Workflow step 或行为向量的位置，但不得出现 Tool 名、字段名、URL、业务值或正确答案。
 

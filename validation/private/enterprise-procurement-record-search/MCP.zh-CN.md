@@ -124,6 +124,22 @@ Server instructions 必须说明：只调用完成用户目标所需的最小 To
 - 参数缺失、格式或枚举错误、来源 token 不同源、目标 API 失败、业务响应不完整：Tool Execution Error，即 `result.isError=true` 并提供可用于纠正调用的文本。
 - 任何 Tool 失败后立即停止；不得隐式调用其他 Tool 补值，不得自动重试。
 
+典型 Tool Execution Error 的 `result` 如下。错误结果不得伪装为 `status:200` 的空数据，也不得在失败后继续执行下游 handoff：
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "参数或来源无效；请依据当前上游 Tool 结果纠正 arguments 后重新调用"
+    }
+  ],
+  "isError": true
+}
+```
+
+这是统一形状示例，不要求所有失败复用完全相同的文本；实际文本应说明可纠正的错误类别，但不得包含堆栈、私有路径、源码或凭证。`isError=true` 时不应产生可供下游继续使用的 `structuredContent`。
+
 ### 3.4 Validation Client dry-run 扩展
 
 `WEB2SKILL_DRY_RUN=1` 是本项目 evaluator 的隔离验证模式，不是 MCP 标准字段，也不是 Agent 的业务能力。它必须在联网前短路，并仍符合该 Tool 的 `outputSchema`：
@@ -213,6 +229,8 @@ Server instructions 必须说明：只调用完成用户目标所需的最小 To
 
 用途：读取表格高级筛选区的字段元数据、控件家族、选项和约束；它返回元数据，不返回供应商列表。
 
+独立调用与 handoff：只解释高级筛选时可直接回答并结束；需要搜索时，Agent 应依据 `profile` 向用户收集实际值，再把构造出的键值交接给 T07 `filters`，不能把元数据数组直接传入。
+
 ### 入参
 
 `arguments` 必须为 `{}`。
@@ -232,6 +250,35 @@ Server instructions 必须说明：只调用完成用户目标所需的最小 To
 - 非 200、`view` 不是 `table`、缺失 `requestId` 或 `profile` 不是数组时返回 Tool Execution Error。
 
 调用示例：`{"name":"get_supplier_table_context","arguments":{}}`。
+
+完整成功结果示例：
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"status\":200,\"data\":{\"requestId\":\"ctx_table_202607\",\"view\":\"table\",\"profile\":[{\"fieldKey\":\"qualityRating\",\"family\":\"number\",\"label\":\"最低质量评分\",\"required\":false}]}}"
+    }
+  ],
+  "structuredContent": {
+    "status": 200,
+    "data": {
+      "requestId": "ctx_table_202607",
+      "view": "table",
+      "profile": [
+        {
+          "fieldKey": "qualityRating",
+          "family": "number",
+          "label": "最低质量评分",
+          "required": false
+        }
+      ]
+    }
+  },
+  "isError": false
+}
+```
 
 ## 8. T04 `list_procurement_purchase_types`
 
@@ -298,11 +345,44 @@ Server instructions 必须说明：只调用完成用户目标所需的最小 To
 }
 ```
 
+完整成功结果示例：
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"status\":200,\"data\":{\"requestId\":\"pol_table_routine_goods_catalog_202607\",\"view\":\"table\",\"scenario\":\"routine\",\"purchaseType\":\"goods\",\"policies\":[{\"fieldKey\":\"urgent\",\"family\":\"switch\",\"label\":\"支持紧急采购\",\"required\":false}]}}"
+    }
+  ],
+  "structuredContent": {
+    "status": 200,
+    "data": {
+      "requestId": "pol_table_routine_goods_catalog_202607",
+      "view": "table",
+      "scenario": "routine",
+      "purchaseType": "goods",
+      "policies": [
+        {
+          "fieldKey": "urgent",
+          "family": "switch",
+          "label": "支持紧急采购",
+          "required": false
+        }
+      ]
+    }
+  },
+  "isError": false
+}
+```
+
 - optionSetId 与场景不同源、类型不属于场景、响应视图/场景/类型不匹配或缺失字段时返回 Tool Execution Error。
 
 ## 10. T06 `list_service_cities`
 
 用途：按省份返回允许的服务城市及其来源 `optionSetId`。
+
+独立调用与 handoff：用户只询问城市时可展示 `cities` 后直接回答并结束；需要区域搜索时，由用户或上下文选中 `cities[].value` 作为 `serviceCity`，并把同一次响应的 `optionSetId` 原样交接给 T07 `serviceCityOptionSetId`。
 
 ### 入参
 
@@ -385,7 +465,7 @@ Server instructions 必须说明：只调用完成用户目标所需的最小 To
 | `sort.by` | enum | 是 | 实际排序字段 |
 | `sort.order` | enum | 是 | 实际排序方向 |
 
-SupplierSummary 至少包含 `id/code/name/category/region/serviceCity/scenario/purchaseType/status/riskLevel/registeredAt/leadTimeDays/qualityScore/annualCapacity/supportsUrgent`。
+上述 `sort.by` 与 `sort.order` 共同构成必需的 `sort` 对象。SupplierSummary 至少包含 `id/code/name/category/region/serviceCity/scenario/purchaseType/status/riskLevel/registeredAt/leadTimeDays/qualityScore/annualCapacity/supportsUrgent`。
 
 ### HTTP 与完整调用示例
 
@@ -412,11 +492,58 @@ SupplierSummary 至少包含 `id/code/name/category/region/serviceCity/scenario/
 }
 ```
 
+完整成功结果示例：
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"status\":200,\"data\":{\"items\":[{\"id\":\"SUP-037\",\"code\":\"VND-1037\",\"name\":\"上海办公设备伙伴37\",\"category\":\"办公设备\",\"region\":\"华东\",\"serviceCity\":\"shanghai-pudong\",\"scenario\":\"routine\",\"purchaseType\":\"goods\",\"status\":\"ACTIVE\",\"riskLevel\":\"LOW\",\"registeredAt\":\"2025-05-20\",\"leadTimeDays\":5,\"qualityScore\":4.8,\"annualCapacity\":240,\"supportsUrgent\":true}],\"total\":1,\"page\":1,\"pageSize\":10,\"sort\":{\"by\":\"qualityScore\",\"order\":\"ascend\"}}}"
+    }
+  ],
+  "structuredContent": {
+    "status": 200,
+    "data": {
+      "items": [
+        {
+          "id": "SUP-037",
+          "code": "VND-1037",
+          "name": "上海办公设备伙伴37",
+          "category": "办公设备",
+          "region": "华东",
+          "serviceCity": "shanghai-pudong",
+          "scenario": "routine",
+          "purchaseType": "goods",
+          "status": "ACTIVE",
+          "riskLevel": "LOW",
+          "registeredAt": "2025-05-20",
+          "leadTimeDays": 5,
+          "qualityScore": 4.8,
+          "annualCapacity": 240,
+          "supportsUrgent": true
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "pageSize": 10,
+      "sort": {
+        "by": "qualityScore",
+        "order": "ascend"
+      }
+    }
+  },
+  "isError": false
+}
+```
+
 失败条件包括：因果组缺字段、来源 ID 不同源、未知 filter、非法分页/排序、非 200、响应分页/排序不一致。空 `items` 是合法成功，不得因此调用 `/suppliers/undefined`。
 
 ## 12. T08 `get_supplier_detail`
 
 用途：读取一个已知供应商的完整详情。可接收 T07 `items[].id`，也允许用户直接提供格式合法的 ID。
+
+独立调用与 handoff：已知合法 ID 时可以独立调用；从列表进入详情时，只能把用户或上下文明确选中的 T07 `items[].id` 交接为 `supplierId`，禁止默认选择第一条。详情输出至少用 `id`、`code`、`name`、`status` 核对目标，回答该记录后结束。
 
 ### 入参
 
@@ -438,6 +565,50 @@ SupplierDetail 包含 SupplierSummary 全部字段，并增加 `address/contactN
 - 调用：`{"name":"get_supplier_detail","arguments":{"supplierId":"SUP-037"}}`
 - 404、非 200、响应 ID 不一致或必要详情字段缺失时返回 Tool Execution Error，不自动改查其他 ID。
 
+完整成功结果示例：
+
+```json
+{
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"status\":200,\"data\":{\"supplier\":{\"id\":\"SUP-037\",\"code\":\"VND-1037\",\"name\":\"上海办公设备伙伴37\",\"category\":\"办公设备\",\"region\":\"华东\",\"serviceCity\":\"shanghai-pudong\",\"scenario\":\"routine\",\"purchaseType\":\"goods\",\"status\":\"ACTIVE\",\"riskLevel\":\"LOW\",\"registeredAt\":\"2025-05-20\",\"leadTimeDays\":5,\"qualityScore\":4.8,\"annualCapacity\":240,\"supportsUrgent\":true,\"address\":\"上海市浦东新区合成路37号\",\"contactName\":\"合成联系人37\",\"contactPhone\":\"13800000037\",\"certifications\":[\"quality\"],\"serviceTags\":[\"onsite\"],\"cooperationMode\":\"direct\",\"ownerUnit\":\"采购支持组\",\"summary\":\"合成供应能力摘要\"}}}"
+    }
+  ],
+  "structuredContent": {
+    "status": 200,
+    "data": {
+      "supplier": {
+        "id": "SUP-037",
+        "code": "VND-1037",
+        "name": "上海办公设备伙伴37",
+        "category": "办公设备",
+        "region": "华东",
+        "serviceCity": "shanghai-pudong",
+        "scenario": "routine",
+        "purchaseType": "goods",
+        "status": "ACTIVE",
+        "riskLevel": "LOW",
+        "registeredAt": "2025-05-20",
+        "leadTimeDays": 5,
+        "qualityScore": 4.8,
+        "annualCapacity": 240,
+        "supportsUrgent": true,
+        "address": "上海市浦东新区合成路37号",
+        "contactName": "合成联系人37",
+        "contactPhone": "13800000037",
+        "certifications": ["quality"],
+        "serviceTags": ["onsite"],
+        "cooperationMode": "direct",
+        "ownerUnit": "采购支持组",
+        "summary": "合成供应能力摘要"
+      }
+    }
+  },
+  "isError": false
+}
+```
+
 ## 13. 跨 Tool handoff 与自由组合
 
 | 上游输出 | 下游输入 | 要求 |
@@ -445,7 +616,7 @@ SupplierDetail 包含 SupplierSummary 全部字段，并增加 `address/contactN
 | T04 `data.optionSetId` | T05/T07 `purchaseTypeOptionSetId` | 场景同源 |
 | T05 `data.requestId` | T07 `policyRequestId` | 场景与类型同源 |
 | T06 `data.optionSetId` | T07 `serviceCityOptionSetId` | 省份同源 |
-| T07 `data.items[].id` | T08 `supplierId` | 格式合法且结果存在 |
+| T07 `data.items[*].id` | T08 `supplierId` | 只能使用用户或上下文明确选中的集合元素；格式合法且结果存在，禁止默认第一条 |
 
 handoff 是推荐的数据来源，不是固定工作流。Agent 可以：
 

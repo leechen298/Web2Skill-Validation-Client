@@ -99,14 +99,23 @@ describe("anonymous evaluation boundary", () => {
     const envelopeText = JSON.stringify(adapter.envelope);
     const prompt = buildCodexPrompt(adapter.envelope as AnonymousEvaluationEnvelope);
     const reportText = await readFile(path.join(out, "report.json"), "utf8");
+    const reportMarkdown = await readFile(path.join(out, "report.zh-CN.md"), "utf8");
     for (const forbidden of [candidateCanary, baselineCanary, "供应商", "procurement", "capability-bundle.json"] ) {
       expect(envelopeText).not.toContain(forbidden);
       expect(prompt).not.toContain(forbidden);
       expect(reportText).not.toContain(forbidden);
+      expect(reportMarkdown).not.toContain(forbidden);
     }
     expect(result.report.case_alias).toBe("C001");
     expect(result.report.verdict).toBe("PASS");
     expect(result.report.findings).toEqual(adapter.envelope?.findings);
+    expect(result.report.metrics).toEqual(adapter.envelope?.metrics.map(({ weight: _weight, ...metric }) => metric));
+    expect(reportText).not.toContain('"weight"');
+    expect(reportMarkdown).not.toContain("权重");
+    expect(reportMarkdown).toContain("M018");
+    expect(reportMarkdown).toContain("PAGE_CONTEXT");
+    expect(reportMarkdown).toContain("M019");
+    expect(reportMarkdown).toContain("MCP_DOCUMENTATION");
   });
 
   test("rejects free text and unknown enum strings returned as a Codex score", () => {
@@ -242,6 +251,97 @@ describe("anonymous evaluation boundary", () => {
     for (const capability of baseline.bundle.capabilities) {
       expect(anonymousText).not.toContain(capability.toolName);
     }
+  });
+
+  test("reports an incomplete candidate MCP manual through M019 without exposing its content", async () => {
+    const manualCanary = "MCP_MANUAL_PRIVATE_CANARY_89d36c";
+    const candidate = await temporaryDirectory("w2s-mcp-manual-candidate-");
+    await createPassingCandidate(candidate);
+    await writeFile(path.join(candidate, "MCP.zh-CN.md"), `# 简略说明\n\n${manualCanary}\n`, "utf8");
+    await refreshCandidateManifest(candidate);
+    const baseline = await loadPrivateBaseline(
+      path.join(process.cwd(), "validation/private"),
+      "enterprise-supplier-catalog-search",
+    );
+    const envelope = await buildAnonymousEnvelope(await readCandidateDirectory(candidate), baseline);
+
+    expect(envelope.metrics.find((metric) => metric.id === "M019")).toMatchObject({
+      check: "MCP_DOCUMENTATION",
+      passed: false,
+      observation: "MISMATCH",
+    });
+    expect(envelope.findings.find((finding) => finding.metric_id === "M019")).toMatchObject({
+      artifact: "MCP_DOCUMENTATION",
+      check: "MCP_DOCUMENTATION",
+      reason: "MCP_DOCUMENTATION_CONTENT_INCOMPLETE",
+    });
+    expect(JSON.stringify(envelope)).not.toContain(manualCanary);
+    for (const capability of baseline.bundle.capabilities) {
+      expect(JSON.stringify(envelope)).not.toContain(capability.toolName);
+    }
+  });
+
+  test("writes an anonymous C002 PAGE side-effect failure to JSON and Chinese reports", async () => {
+    const pageCanary = "PAGE_PRIVATE_CANARY_d9c812";
+    const candidate = await temporaryDirectory("w2s-c002-page-side-effect-candidate-");
+    await createPassingCandidate(candidate, undefined, "enterprise-procurement-request-create");
+    const baseline = await loadPrivateBaseline(
+      path.join(process.cwd(), "validation/private"),
+      "enterprise-procurement-request-create",
+    );
+    const writeTools = baseline.bundle.capabilities
+      .filter((capability) => capability.sideEffect !== "read")
+      .map((capability) => capability.toolName);
+    const pagePath = path.join(candidate, "PAGE.md");
+    const page = await readFile(pagePath, "utf8");
+    const sectionStart = page.indexOf("## 副作用与确认");
+    const sectionEnd = page.indexOf("\n## ", sectionStart + 4);
+    const sideEffectSection = page.slice(sectionStart, sectionEnd);
+    const mutatedSection = sideEffectSection.replaceAll(`\`${writeTools[0]}\``, "`anonymous_write_tool`");
+    expect(mutatedSection).not.toBe(sideEffectSection);
+    await writeFile(
+      pagePath,
+      `${page.slice(0, sectionStart)}${mutatedSection}\n<!-- ${pageCanary} -->${page.slice(sectionEnd)}`,
+      "utf8",
+    );
+    await refreshCandidateManifest(candidate);
+    const outputDirectory = await temporaryDirectory("w2s-c002-page-side-effect-report-");
+    const result = await evaluateCandidate({
+      candidateDirectory: candidate,
+      privateRoot: path.join(process.cwd(), "validation/private"),
+      caseName: "enterprise-procurement-request-create",
+      outputDirectory,
+      reportForbiddenNeedles: [pageCanary, ...writeTools],
+      adapter: {
+        async score() {
+          return {
+            ...passingScore,
+            verdict: "PARTIAL",
+            total_score: 95,
+            dimensions: { ...passingScore.dimensions, integration_quality: 90 },
+            issue_codes: ["PAGE_CONTEXT_INCOMPLETE"],
+          };
+        },
+      },
+    });
+
+    expect(result.report.metrics.find((metric) => metric.id === "M018")).toMatchObject({
+      check: "PAGE_CONTEXT",
+      passed: false,
+    });
+    expect(result.report.gates.find((gate) => gate.id === "G003")?.passed).toBe(false);
+    expect(result.report.findings.find((finding) => finding.metric_id === "M018")).toMatchObject({
+      artifact: "PAGE_CONTEXT",
+      reason: "PAGE_CONTEXT_SIDE_EFFECT_INCOMPLETE",
+      subject_index: baseline.bundle.capabilities.findIndex((capability) => capability.toolName === writeTools[0]),
+    });
+    const jsonReport = await readFile(path.join(outputDirectory, "report.json"), "utf8");
+    const chineseReport = await readFile(path.join(outputDirectory, "report.zh-CN.md"), "utf8");
+    for (const forbidden of [pageCanary, ...writeTools, "采购", "request", "PAGE.md", '"weight"']) {
+      expect(jsonReport).not.toContain(forbidden);
+      expect(chineseReport).not.toContain(forbidden);
+    }
+    expect(chineseReport).toContain("PAGE_CONTEXT_SIDE_EFFECT_INCOMPLETE");
   });
 
   test("runs the complete C002 Function and MCP gates without a live write", async () => {
@@ -404,6 +504,14 @@ describe("anonymous evaluation boundary", () => {
       generated_at: "2026-07-15T00:00:00.000Z",
       evaluator_status: "COMPLETE" as const,
       ...passingScore,
+      metrics: [{
+        id: "M001",
+        category: "STRUCTURE",
+        check: "ARTIFACT_SET",
+        passed: true,
+        score: 1,
+        observation: "PASS",
+      }],
       gates: [{ id: "G001", passed: true }],
       findings: [],
     };
@@ -412,6 +520,14 @@ describe("anonymous evaluation boundary", () => {
       ...report,
       verdict: "FAIL",
       total_score: 0,
+      metrics: [{
+        id: "M016",
+        category: "FUNCTION_RUNTIME",
+        check: "FUNCTION_CORE_UNIT",
+        passed: false,
+        score: 0,
+        observation: "MISMATCH",
+      }],
       gates: [{ id: "G001", passed: false }],
       findings: [{
         metric_id: "M016",

@@ -138,6 +138,24 @@ MCP 客户端先完成 `initialize`，再发送 `notifications/initialized`，�
 
 MCP SDK 会把 inputSchema 校验错误和 Function 抛错转换为 `CallToolResult.isError=true`，并在 `content` 中给出错误文本；错误结果不返回伪造的成功 `structuredContent`。这符合 MCP 2025-11-25 对可供模型修正的 Tool 执行错误的建议。人工验收非法 enum、来源错配或目标服务失败时，应明确观察到 `isError=true`。
 
+例如对 F04 传入非法场景时，`tools/call` 的 JSON-RPC `result` 应具有以下形状。错误文本由 SDK 生成，不作为稳定业务契约；验收只依赖 `isError=true`、存在文本错误内容且不存在成功 `structuredContent`：
+
+```json
+{
+  "jsonrpc": "2.0",
+  "id": 20,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Tool execution failed: input validation error"
+      }
+    ],
+    "isError": true
+  }
+}
+```
+
 ## 4. Tool 总览与组合边界
 
 | # | Tool | `tools/list.title` | 真实执行 | 副作用 | 可自由组合/硬约束 |
@@ -417,7 +435,7 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **执行/副作用**：本地 Function，0 HTTP，只读、幂等。
 
-**handoff**：选中的 `options[].value` → F04/F05/F06/F08/F09 的 `scenario`。
+**handoff**：输出 `options` 中选中的 `options[].value` → F04/F05/F06/F08/F09 的 `scenario`。
 
 **失败**：传入任意未知字段即输入校验失败。
 
@@ -457,6 +475,8 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **handoff**：用元数据收集实际值 → `request.sections.baseApplication`。不要传递元数据对象本身。
 
+**失败**：传入任意未知字段会被 inputSchema 拒绝；`fields` 不是恰好 18 项或字段元数据不符合 outputSchema 时不得作为成功结果返回。
+
 ## 8. F03 `get_organization_profile_fields`
 
 **用途**：获取组织合作档案区 18 类字段定义。
@@ -486,7 +506,7 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **副作用**：只读、幂等。
 
-**handoff**：用 `profile` 收集业务值 → `request.sections.organizationProfile`。
+**handoff**：输出 `requestId`、`view` 和 `profile`；用 profile 收集业务值 → `request.sections.organizationProfile`。上下文 requestId 只证明本次 form 定义来源，不写入最终 selectionContext。
 
 **失败**：非 200、`view != form`、缺少合法 `requestId`、`profile` 不是 18 项时失败。
 
@@ -522,7 +542,7 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **handoff**：
 
-- `options[].value` → `purchaseType`。
+- 输出 `options`；选中的 `options[].value` → `purchaseType`。
 - `optionSetId` → F05/F06 `purchaseTypeOptionSetId` 和最终 `selectionContext.purchaseTypeOptionSetId`。
 
 **失效规则**：切换 `scenario` 后旧 `purchaseType` 和 `optionSetId` 必须清空并重新查询。
@@ -569,7 +589,7 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **HTTP**：`GET /api/procurement/options/departments`，三个入参逐一映射到同名 query，期望 200。
 
-**handoff**：`options[].value` → `departmentCode`；`optionSetId` → F06 `departmentOptionSetId` 和最终 `selectionContext.departmentOptionSetId`。
+**handoff**：输出 `options`；选中的 `options[].value` → `departmentCode`；`optionSetId` → F06 `departmentOptionSetId` 和最终 `selectionContext.departmentOptionSetId`。
 
 **失效规则**：切换场景或采购类型后清空部门和部门 optionSetId。
 
@@ -667,11 +687,63 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **HTTP/正文**：单次 `POST /api/uploads`，`multipart/form-data`；字段名固定 `file`，文件名、类型、字节分别来自三个入参；期望 201。
 
+成功出参逐项为 `token`、`fileName`、`mediaType`、`size` 和 `status`；五项均通过 outputSchema 且 status 为 READY 才能继续 handoff。
+
 **副作用与确认**：创建附件 token，`readOnlyHint=false`、`idempotentHint=false`。Host 必须在传输前确认文件名、媒体类型、内容摘要和目标。Tool 不读取 `filePath`，也不接受 `confirmed=true` 之类伪确认参数。
 
 **handoff**：`token` 可写入 `baseApplication.attachments`、`organizationProfile.qualificationFiles` 或 `scenarioRequirements.supportingDocuments`。
 
 **失败/重试**：非法 base64、越界、路径文件名、媒体类型不允许、非 201、回显名称/类型/大小不一致、token/status 非法均失败。任何失败或未知结果均不自动重试；需要 Host 重新核对。
+
+### 12.1 有附件的完整 handoff 示例
+
+用户要求把一份 5 字节文本放入采购需求附件区。Host 先确认文件名、媒体类型、内容摘要和目标数组 `sections.baseApplication.attachments`，然后发送：
+
+```json
+{
+  "name": "upload_procurement_attachment",
+  "arguments": {
+    "fileName": "requirements.txt",
+    "mediaType": "text/plain",
+    "contentBase64": "aGVsbG8="
+  }
+}
+```
+
+若真实成功输出为：
+
+```json
+{
+  "status": 201,
+  "data": {
+    "token": "upl_0123456789abcdef",
+    "fileName": "requirements.txt",
+    "mediaType": "text/plain",
+    "size": 5,
+    "status": "READY"
+  }
+}
+```
+
+则在第 13、14 节完整 request 示例中，只把该次确认指定的数组改为：
+
+```json
+{
+  "sections": {
+    "baseApplication": {
+      "attachments": ["upl_0123456789abcdef"]
+    },
+    "organizationProfile": {
+      "qualificationFiles": []
+    },
+    "scenarioRequirements": {
+      "supportingDocuments": []
+    }
+  }
+}
+```
+
+上面是三个附件字段的局部变更说明，不是可单独提交的 request；其余 51 个 section 字段、顶层值和来源 ID 必须保留。随后应以这份带 token 的完整 request 调 F08；若要创建，F09 必须复用完全相同的带附件正文和该次 F08 checkId。多文件时每份文件分别确认、分别调用一次 F07，并遵守三个数组 3/5/5 的上限；任何单次上传结果未知都不自动重试。
 
 ## 13. F08 `validate_procurement_request`
 
@@ -681,14 +753,88 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 ```json
 {
-  "name":"validate_procurement_request",
-  "arguments":{
-    "request": "此处为第 5.3 节完整对象；可复制 C002-F08-success.input.request"
+  "name": "validate_procurement_request",
+  "arguments": {
+    "request": {
+      "scenario": "routine",
+      "purchaseType": "goods",
+      "requestTitle": "第三季度生产线备件采购",
+      "requesterName": "测试采购员",
+      "departmentCode": "DPT-101",
+      "estimatedAmount": 500000,
+      "selectionContext": {
+        "purchaseTypeOptionSetId": "ptset_routine_202607",
+        "departmentOptionSetId": "deptset_routine_goods_202607",
+        "policyRequestId": "pol_form_routine_goods_DPT-101_202607"
+      },
+      "sections": {
+        "baseApplication": {
+          "suggestedSupplier": "华辰精密制造",
+          "categoryPath": ["material", "machining"],
+          "complianceRequirements": ["quality"],
+          "priorityColor": "#1677ff",
+          "neededDate": "2026-07-31",
+          "requestTitle": "第三季度生产线备件采购",
+          "estimatedAmount": 500000,
+          "stakeholderMentions": "@采购运营组",
+          "procurementMode": "inquiry",
+          "importanceRating": 4,
+          "costCenter": "CC-110",
+          "budgetRange": [20, 80],
+          "urgentDelivery": false,
+          "deliveryTime": "10:00",
+          "evaluationMembers": ["buyer-lead"],
+          "ownerDepartment": "DPT-101",
+          "attachments": [],
+          "justification": "生产线设备维护所需备件，按既定准入和验收流程采购。"
+        },
+        "organizationProfile": {
+          "preferredPartner": "profile-recommended-a",
+          "operatingRegion": ["east", "shanghai"],
+          "requiredCertifications": ["quality"],
+          "identityColor": "#1677ff",
+          "agreementExpiry": "2026-04-01",
+          "organizationReference": "ORG-2026-001",
+          "annualCapacity": 5000000,
+          "relationshipManagers": "@procurement-manager",
+          "cooperationModel": "direct",
+          "minimumQualityRating": 4,
+          "primaryCategory": "production-material",
+          "leadTimeWindow": [7, 30],
+          "supportsRush": false,
+          "serviceStartTime": "09:30",
+          "servicePortfolio": ["installation"],
+          "responsibleUnit": "east-operations",
+          "qualificationFiles": [],
+          "organizationNotes": "组织合作档案已核对，交付边界和准入资料完整。"
+        },
+        "scenarioRequirements": {
+          "policySupplier": "policy-recommended-a",
+          "eligibleRegion": ["east", "shanghai"],
+          "mandatoryCredentials": ["quality"],
+          "riskColor": "#2f855a",
+          "policyEffectiveDate": "2026-04-01",
+          "policyReference": "POL-ROUTINE-GOODS",
+          "spendLimit": 1000000,
+          "approvalParticipants": "@procurement-manager",
+          "sourcingRoute": "direct",
+          "riskToleranceRating": 4,
+          "policyCategory": "production-material",
+          "permittedLeadTime": [3, 15],
+          "expediteApproved": true,
+          "deliveryCutoff": "14:30",
+          "requiredServices": ["installation"],
+          "approverUnit": "east-operations",
+          "supportingDocuments": [],
+          "specialTerms": "按常规货物采购政策完成询比价、到货验收与质量归档。"
+        }
+      }
+    }
   }
 }
 ```
 
-上面字符串只用于说明文档占位，真实调用必须传 JSON 对象。
+这是可以直接放入 `tools/call.params` 的完整 JSON 对象，不含字符串占位。它与第 5.4 节的 request 语义相同；在新启动且状态干净的测试服务上，当前正文返回的确定性 checkId 为 `chk_31b0d6cc36ca3018`。如果服务返回其他合法 checkId，后续必须使用真实 F08 响应值，不能硬编码本文示例值。
 
 **成功输出**：
 
@@ -715,6 +861,8 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 **成功条件**：必须同时得到 `valid=true`、`result=ACCEPTABLE` 和合法 `checkId`。
 
+成功出参字段逐项为 `valid`、`result` 和 `checkId`；三者缺一、类型不符或值不符合 outputSchema 都不是成功校验。
+
 **handoff**：`data.checkId` → F09 `validationCheckId`；F08 输入的完整 request → F09 相同 request。
 
 **失败**：输入结构不完整、来源错配、422/其他非 200、`valid=false`、缺 checkId 或 result 不正确均失败；不得进入 F09。
@@ -732,15 +880,89 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 
 ```json
 {
-  "name":"create_procurement_request",
-  "arguments":{
-    "request":"此处必须是与 F08 完全相同的完整 JSON 对象",
-    "validationCheckId":"chk_0123456789abcdef"
+  "name": "create_procurement_request",
+  "arguments": {
+    "request": {
+      "scenario": "routine",
+      "purchaseType": "goods",
+      "requestTitle": "第三季度生产线备件采购",
+      "requesterName": "测试采购员",
+      "departmentCode": "DPT-101",
+      "estimatedAmount": 500000,
+      "selectionContext": {
+        "purchaseTypeOptionSetId": "ptset_routine_202607",
+        "departmentOptionSetId": "deptset_routine_goods_202607",
+        "policyRequestId": "pol_form_routine_goods_DPT-101_202607"
+      },
+      "sections": {
+        "baseApplication": {
+          "suggestedSupplier": "华辰精密制造",
+          "categoryPath": ["material", "machining"],
+          "complianceRequirements": ["quality"],
+          "priorityColor": "#1677ff",
+          "neededDate": "2026-07-31",
+          "requestTitle": "第三季度生产线备件采购",
+          "estimatedAmount": 500000,
+          "stakeholderMentions": "@采购运营组",
+          "procurementMode": "inquiry",
+          "importanceRating": 4,
+          "costCenter": "CC-110",
+          "budgetRange": [20, 80],
+          "urgentDelivery": false,
+          "deliveryTime": "10:00",
+          "evaluationMembers": ["buyer-lead"],
+          "ownerDepartment": "DPT-101",
+          "attachments": [],
+          "justification": "生产线设备维护所需备件，按既定准入和验收流程采购。"
+        },
+        "organizationProfile": {
+          "preferredPartner": "profile-recommended-a",
+          "operatingRegion": ["east", "shanghai"],
+          "requiredCertifications": ["quality"],
+          "identityColor": "#1677ff",
+          "agreementExpiry": "2026-04-01",
+          "organizationReference": "ORG-2026-001",
+          "annualCapacity": 5000000,
+          "relationshipManagers": "@procurement-manager",
+          "cooperationModel": "direct",
+          "minimumQualityRating": 4,
+          "primaryCategory": "production-material",
+          "leadTimeWindow": [7, 30],
+          "supportsRush": false,
+          "serviceStartTime": "09:30",
+          "servicePortfolio": ["installation"],
+          "responsibleUnit": "east-operations",
+          "qualificationFiles": [],
+          "organizationNotes": "组织合作档案已核对，交付边界和准入资料完整。"
+        },
+        "scenarioRequirements": {
+          "policySupplier": "policy-recommended-a",
+          "eligibleRegion": ["east", "shanghai"],
+          "mandatoryCredentials": ["quality"],
+          "riskColor": "#2f855a",
+          "policyEffectiveDate": "2026-04-01",
+          "policyReference": "POL-ROUTINE-GOODS",
+          "spendLimit": 1000000,
+          "approvalParticipants": "@procurement-manager",
+          "sourcingRoute": "direct",
+          "riskToleranceRating": 4,
+          "policyCategory": "production-material",
+          "permittedLeadTime": [3, 15],
+          "expediteApproved": true,
+          "deliveryCutoff": "14:30",
+          "requiredServices": ["installation"],
+          "approverUnit": "east-operations",
+          "supportingDocuments": [],
+          "specialTerms": "按常规货物采购政策完成询比价、到货验收与质量归档。"
+        }
+      }
+    },
+    "validationCheckId": "chk_31b0d6cc36ca3018"
   }
 }
 ```
 
-上面 request 字符串只用于说明文档占位，真实调用必须传 JSON 对象。
+这是完整、无字符串占位的 `tools/call.params`。它只能在 F08 刚刚对上面完全相同的 request 返回 `chk_31b0d6cc36ca3018`、且 Host 已把最终确认绑定到该正文和 checkId 后调用。实际运行必须使用本次 F08 返回的真实 checkId；正文任一值变化时，不得继续使用本文 checkId 或旧确认。
 
 **成功输出**：
 
@@ -756,6 +978,10 @@ F01 至 F08 可以按用户目标自由组合。例如只查询表单字段或�
 ```
 
 **HTTP/正文**：单次 `POST /api/procurement-requests`；body 恰好是 `request`；`x-validation-check-id` header 为 `validationCheckId`；期望 201。
+
+成功出参字段逐项为 `receiptId`、`status` 和 `createdAt`；只有三项全部通过 outputSchema 且 HTTP 状态为 201，才可向用户报告创建成功。
+
+**handoff/结束**：F09 没有后续写入 Tool。合法 201 回执用于向用户确认新记录的 receiptId、CREATED 状态和创建时间，然后结束创建任务；不得为了“再次确认”而重复调用 F09。
 
 **硬前置**：
 

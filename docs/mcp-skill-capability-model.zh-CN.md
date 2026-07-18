@@ -89,7 +89,7 @@ Validation Client 的 `WEB2SKILL_DRY_RUN=1` 只是 evaluator 隔离扩展，不�
 6. 只读、上传、创建等副作用及确认/重试边界；
 7. Agent 可以自由组合的范围、非目标和推荐起点。
 
-`PAGE.md` 不复制逐字段 input/output Schema，也不规定唯一工作流。前者属于 MCP Tool，后者属于 Skill 或受约束 Workflow。Validation Client 只检查结构、丰富度、能力覆盖和安全边界，不要求候选与 Golden 文案逐字一致。
+`PAGE.md` 不复制逐字段 input/output Schema，也不规定唯一工作流。前者属于 MCP Tool，后者属于 Skill 或受约束 Workflow。Validation Client 不要求候选与 Golden 文案逐字一致，但会把它作为独立 `PAGE_CONTEXT` 门禁，检查 frontmatter、长度上下限、八类页面语义章节、完整 Tool 覆盖、只读页面的非写入边界，以及写入页面对每个写 Tool 的副作用、Host 确认、不自动重试和未知结果处理。
 
 ## 3. `/table`：8 个 Function / 8 个 MCP Tool
 

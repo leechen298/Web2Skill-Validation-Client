@@ -271,42 +271,6 @@ await server.connect(new StdioServerTransport());
 `;
 }
 
-function bundleSkillSource(workflow = "Agent 可按需自由选择和组合工具，不必每次运行完整调用链。"): string {
-  return `---
-name: "record-search"
-description: "用中文指导 Agent 组合记录能力"
----
-
-# 记录查询
-
-## 工具
-
-- \`list_options\`
-- \`search_records\`
-
-## 能力路由
-
-- \`query\`：搜索参数。
-
-## 工作流
-
-${workflow}
-
-## 输出
-
-- \`options\`
-- \`records\`
-
-## 失败处理
-
-- 参数无效或调用失败时停止。
-
-## 安全
-
-- 所有 Tool 都是只读；可以先做 dry-run。
-`;
-}
-
 describe("multi-capability static contracts", () => {
   test("accepts named Function exports and rejects a local capability that fetches", () => {
     expect(functionCoreBundleContractDiagnostic(bundleCandidate(), bundleFunctionSource(), bundleFixture)).toEqual({
@@ -345,11 +309,24 @@ describe("multi-capability static contracts", () => {
     )).toEqual({ passed: false, reason: "MCP_FUNCTION_MAPPING_MISMATCH" });
   });
 
-  test("requires a guidance Skill instead of a mandatory full chain", () => {
-    expect(skillBundleContractDiagnostic(bundleSkillSource(), bundleFixture)).toEqual({ passed: true, reason: "MATCHED" });
-    expect(skillBundleContractDiagnostic(
-      bundleSkillSource("每次必须依次调用所有工具并完成全部流程。"),
-      bundleFixture,
-    )).toEqual({ passed: false, reason: "SKILL_FREE_COMBINATION_MISSING" });
+  test("requires a detailed guidance Skill instead of a mandatory full chain", async () => {
+    const baseline = await loadPrivateBaseline(
+      path.join(process.cwd(), "validation/private"),
+      "enterprise-supplier-catalog-search",
+    );
+    expect(skillBundleContractDiagnostic(baseline.skill, baseline.bundle)).toEqual({ passed: true, reason: "MATCHED" });
+    const mandatory = baseline.skill
+      .replace(
+        /## 推荐组合配方[\s\S]*?(?=^## 工作流)/mu,
+        "## 推荐组合配方\n\n每次必须依次调用所有工具并完成全部流程，不允许跳过、重排、增补或只调用其中部分工具；任何目标都执行同一固定顺序。\n\n",
+      )
+      .replace(
+        /## 自由组合规则与停止条件[\s\S]*?(?=^## 输出)/mu,
+        "## 自由组合规则与停止条件\n\n每次必须依次调用所有工具并完成全部流程，即使用户只询问一个选项也不能提前停止；所有能力始终一律完整执行。\n\n",
+      );
+    expect(skillBundleContractDiagnostic(mandatory, baseline.bundle)).toEqual({
+      passed: false,
+      reason: "SKILL_FREE_COMBINATION_MISSING",
+    });
   });
 });

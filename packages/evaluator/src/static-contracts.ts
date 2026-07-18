@@ -3,6 +3,7 @@ import ts from "typescript";
 import type { SafeCandidate } from "./candidate-reader.js";
 import { candidateJson } from "./candidate-reader.js";
 import type { Capability, CapabilityBundle, IndependentOperation } from "./private-baseline.js";
+import { skillDocumentContract, skillDocumentDiagnostic } from "./skill-document.js";
 
 type McpExpectation = Readonly<{
   toolName: string;
@@ -1040,65 +1041,12 @@ export function skillBundleContractDiagnostic(
   markdown: string,
   bundle: CapabilityBundle,
 ): StaticContractDiagnostic {
-  const frontmatter = /^---\r?\nname:\s*["']?([a-z][a-z0-9-]*)["']?\r?\ndescription:\s*([^\r\n]+)\r?\n---\r?\n/s.exec(markdown);
-  if (frontmatter === null || !/[\u3400-\u9fff]/u.test(frontmatter[2] ?? "")) {
-    return staticDiagnostic(false, "SKILL_FRONTMATTER_INVALID");
-  }
-  const tools = section(markdown, ["工具", "Tools", "Tool"]);
-  const inputsOrRouting = section(markdown, ["输入", "Inputs", "能力路由", "输入与能力路由", "Capability routing"]);
-  const workflow = section(markdown, ["工作流", "Workflow"]);
-  const output = section(markdown, ["输出", "Output"]);
-  const failureHandling = section(markdown, ["失败处理", "Failure handling"]);
-  const safety = section(markdown, ["安全", "Safety"]);
-  if (tools === undefined || bundle.capabilities.some((capability) => !tools.includes(`\`${capability.toolName}\``))) {
-    return staticDiagnostic(false, "SKILL_TOOL_SET_MISMATCH");
-  }
-  if (inputsOrRouting === undefined || !mentionsAllCapabilityInputs(inputsOrRouting, bundle)) {
-    return staticDiagnostic(false, "SKILL_CAPABILITY_ROUTING_MISMATCH");
-  }
-  if (workflow === undefined) return staticDiagnostic(false, "SKILL_WORKFLOW_MISSING");
-  if (!isGuidanceSkill(workflow)) return staticDiagnostic(false, "SKILL_FREE_COMBINATION_MISSING");
-  if (
-    output === undefined || bundle.capabilities.some((capability) =>
-      capability.successRule.requiredOutputPaths.some((requiredPath) => !output.includes(`\`${requiredPath.at(-1)}\``)),
-    )
-  ) return staticDiagnostic(false, "SKILL_OUTPUT_MISMATCH");
-  if (failureHandling === undefined || !/fail|error|invalid|失败|错误|无效/i.test(failureHandling)) {
-    return staticDiagnostic(false, "SKILL_FAILURE_HANDLING_MISSING");
-  }
-  if (safety === undefined) return staticDiagnostic(false, "SKILL_SIDE_EFFECT_MISMATCH");
-  const safetyContext = `${workflow}\n${failureHandling}\n${safety}`;
-  const normalizedSafety = safetyContext.toLowerCase();
-  if (!normalizedSafety.includes("dry-run") && !normalizedSafety.includes("dry run") && !safetyContext.includes("试运行")) {
-    return staticDiagnostic(false, "SKILL_DRY_RUN_MISSING");
-  }
-  const writeEffects = new Set(bundle.capabilities
-    .map((capability) => capability.sideEffect)
-    .filter((effect): effect is Exclude<Capability["sideEffect"], "read"> => effect !== "read"));
-  if (writeEffects.size === 0) {
-    return normalizedSafety.includes("read-only") || safety.includes("只读")
-      ? staticDiagnostic(true, "MATCHED")
-      : staticDiagnostic(false, "SKILL_SIDE_EFFECT_MISMATCH");
-  }
-  const sideEffectTerms: Record<Exclude<Capability["sideEffect"], "read">, readonly string[]> = {
-    create: ["create", "创建"],
-    update: ["update", "更新"],
-    delete: ["delete", "删除"],
-  };
-  if ([...writeEffects].some((effect) =>
-    !sideEffectTerms[effect].some((term) => normalizedSafety.includes(term) || safety.includes(term)),
-  )) return staticDiagnostic(false, "SKILL_SIDE_EFFECT_MISMATCH");
-  if (!normalizedSafety.includes("confirm") && !safetyContext.includes("确认")) {
-    return staticDiagnostic(false, "SKILL_CONFIRMATION_MISSING");
-  }
-  if (!noAutomaticRetry(`${failureHandling}\n${safety}`)) {
-    return staticDiagnostic(false, "SKILL_NO_RETRY_MISSING");
-  }
-  return staticDiagnostic(true, "MATCHED");
+  const diagnostic = skillDocumentDiagnostic(markdown, bundle);
+  return staticDiagnostic(diagnostic.passed, diagnostic.reason);
 }
 
 export function skillBundleContract(markdown: string, bundle: CapabilityBundle): boolean {
-  return skillBundleContractDiagnostic(markdown, bundle).passed;
+  return skillDocumentContract(markdown, bundle);
 }
 
 function inputFieldMatches(field: string, inputName: string): boolean {

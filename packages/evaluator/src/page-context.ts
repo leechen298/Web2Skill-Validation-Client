@@ -4,6 +4,7 @@ export const PageContextReason = Object.freeze({
   FrontmatterInvalid: "PAGE_CONTEXT_FRONTMATTER_INVALID",
   ContentIncomplete: "PAGE_CONTEXT_CONTENT_INCOMPLETE",
   ToolCoverageIncomplete: "PAGE_CONTEXT_TOOL_COVERAGE_INCOMPLETE",
+  SideEffectIncomplete: "PAGE_CONTEXT_SIDE_EFFECT_INCOMPLETE",
 } as const);
 
 export type PageContextReason = typeof PageContextReason[keyof typeof PageContextReason];
@@ -90,6 +91,7 @@ export function pageContextDiagnostic(
   text: string | undefined,
   toolNames: readonly string[],
   expectedRoute?: string,
+  writeToolNames: readonly string[] = [],
 ): PageContextDiagnostic {
   if (text === undefined) return { passed: false, reason: PageContextReason.Missing };
   const frontmatter = parseFrontmatter(text);
@@ -111,15 +113,15 @@ export function pageContextDiagnostic(
     context.language !== "zh-CN" ||
     !/^\/[A-Za-z0-9/_-]*$/u.test(context.route) ||
     expectedRoute !== undefined && context.route !== expectedRoute ||
-    context.title.length < 8 || !hasChinese(context.title) ||
-    context.description.length < 40 || !hasChinese(context.description)
+    context.title.length < 8 || context.title.length > 80 || !hasChinese(context.title) ||
+    context.description.length < 40 || context.description.length > 240 || !hasChinese(context.description)
   ) return { passed: false, reason: PageContextReason.FrontmatterInvalid };
 
   const sections = markdownSections(context.body);
   const sectionContents = REQUIRED_SECTIONS.map((names) => findSection(sections, names));
-  const chineseCount = [...context.body.matchAll(/[\u3400-\u9fff]/gu)].length;
+  const bodyChineseCount = [...context.body.matchAll(/[\u3400-\u9fff]/gu)].length;
   if (
-    context.body.length < 800 || chineseCount < 300 ||
+    context.body.length < 800 || context.body.length > 3_600 || bodyChineseCount < 300 || bodyChineseCount > 1_800 ||
     !/^#\s+[^\n]+/mu.test(context.body) ||
     sectionContents.some((content) => content === undefined || content.length < 40)
   ) return { passed: false, reason: PageContextReason.ContentIncomplete, context };
@@ -134,6 +136,45 @@ export function pageContextDiagnostic(
       context,
       subjectIndex: missingToolIndex,
     };
+  }
+  if (writeToolNames.length > 0) {
+    const sideEffects = findSection(sections, ["副作用与确认", "副作用", "确认与写入"]);
+    if (sideEffects === undefined || sideEffects.length < 120 || (sideEffects.match(/[\u3400-\u9fff]/gu)?.length ?? 0) < 60) {
+      return { passed: false, reason: PageContextReason.SideEffectIncomplete, context };
+    }
+    const bulletBlocks = [...sideEffects.matchAll(/(?:^|\n)-\s+([\s\S]*?)(?=\n-\s+|$)/gu)]
+      .map((match) => match[1]?.trim() ?? "");
+    const incompleteWriteTool = writeToolNames.find((toolName) => {
+      const block = bulletBlocks.find((candidate) => candidate.includes(`\`${toolName}\``));
+      return block === undefined ||
+        !/(?:上传|创建|更新|删除|写入)/u.test(block) ||
+        !/(?:Host|宿主)[^\n。]{0,80}确认|确认[^\n。]{0,80}(?:Host|宿主)/u.test(block) ||
+        !/(?:不得|禁止|不要)[^\n。]{0,40}(?:自动)?重试/u.test(block) ||
+        !/(?:未知|不确定)[^\n。]{0,60}(?:人工核查|禁止再次|停止)/u.test(block);
+    });
+    if (incompleteWriteTool !== undefined) {
+      return {
+        passed: false,
+        reason: PageContextReason.SideEffectIncomplete,
+        context,
+        subjectIndex: toolNames.indexOf(incompleteWriteTool),
+      };
+    }
+  } else {
+    const boundary = [
+      findSection(sections, ["页面定位"]),
+      findSection(sections, ["Agent 使用边界", "Agent 边界"]),
+      findSection(sections, ["不属于本页面的能力", "不属于页面"]),
+    ].filter((content): content is string => content !== undefined).join("\n");
+    const positiveWriteClaims = context.body.replace(
+      /(?:不|不得|禁止|不会|不能|不允许)[^\n。]{0,40}(?:创建|修改|更新|删除|写入)/gu,
+      "",
+    );
+    if (!/只读/u.test(boundary) ||
+      !/(?:不|不得|禁止|不会)[^\n。]{0,40}(?:创建|修改|更新|删除|写入)/u.test(boundary) ||
+      /(?:可以|能够|允许|将会|会|直接|自动)[^\n。]{0,30}(?:创建|修改|更新|删除|写入)/u.test(positiveWriteClaims)) {
+      return { passed: false, reason: PageContextReason.SideEffectIncomplete, context };
+    }
   }
   return { passed: true, reason: PageContextReason.Passed, context };
 }

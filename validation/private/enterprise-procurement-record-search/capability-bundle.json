@@ -141,6 +141,6 @@
     { "fromCapabilityId": "t04", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "purchaseTypeOptionSetId" }], "required": false, "evidenceRefs": ["private:table:type-search-handoff"] },
     { "fromCapabilityId": "t05", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["requestId"], "targetInput": "policyRequestId" }], "required": false, "evidenceRefs": ["private:table:policy-search-handoff"] },
     { "fromCapabilityId": "t06", "toCapabilityId": "t07", "mappings": [{ "sourcePath": ["optionSetId"], "targetInput": "serviceCityOptionSetId" }], "required": false, "evidenceRefs": ["private:table:city-search-handoff"] },
-    { "fromCapabilityId": "t07", "toCapabilityId": "t08", "mappings": [{ "sourcePath": ["items", "0", "id"], "targetInput": "supplierId" }], "required": false, "evidenceRefs": ["private:table:list-detail-handoff"] }
+    { "fromCapabilityId": "t07", "toCapabilityId": "t08", "mappings": [{ "sourcePath": ["items", "*", "id"], "targetInput": "supplierId" }], "required": false, "evidenceRefs": ["private:table:list-detail-handoff"] }
   ]
 }

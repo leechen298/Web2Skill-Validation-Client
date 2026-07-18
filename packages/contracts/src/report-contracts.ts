@@ -21,16 +21,41 @@ export const MetricCategorySchema = z.enum([
   "EXPORT_INTEGRITY",
 ]);
 
+export const FindingCheckSchema = z.enum([
+  "ARTIFACT_SET",
+  "OPERATION_SCHEMA",
+  "INPUT_CONTRACT",
+  "REQUEST_CHAIN",
+  "BINDINGS",
+  "SOURCE_PROVENANCE",
+  "FUNCTION_CORE",
+  "FUNCTION_CORE_UNIT",
+  "MCP_TOOL",
+  "MCP_PROTOCOL_DRY_RUN",
+  "MCP_DOCUMENTATION",
+  "SKILL_CONTRACT",
+  "PAGE_CONTEXT",
+  "SECRET_SAFETY",
+  "EVIDENCE_COVERAGE",
+  "PREFLIGHT",
+  "APPROVAL",
+  "LIVE_VERIFICATION",
+  "EXPORT_MANIFEST",
+]);
+
 export const AnonymousMetricSchema = z
   .object({
     id: MetricIdSchema,
     category: MetricCategorySchema,
+    check: FindingCheckSchema,
     passed: z.boolean(),
     score: z.number().min(0).max(1),
     weight: z.number().int().min(1).max(10),
     observation: ObservationSchema,
   })
   .strict();
+
+export const PublicMetricSchema = AnonymousMetricSchema.omit({ weight: true }).strict();
 
 export const AnonymousGateSchema = z
   .object({
@@ -45,31 +70,11 @@ export const FindingArtifactSchema = z.enum([
   "OPERATION",
   "FUNCTION_CORE",
   "MCP_TOOL",
+  "MCP_DOCUMENTATION",
   "SKILL",
   "PAGE_CONTEXT",
   "PREFLIGHT_REPORT",
   "APPROVAL_AUDIT",
-  "LIVE_VERIFICATION",
-  "EXPORT_MANIFEST",
-]);
-
-export const FindingCheckSchema = z.enum([
-  "ARTIFACT_SET",
-  "OPERATION_SCHEMA",
-  "INPUT_CONTRACT",
-  "REQUEST_CHAIN",
-  "BINDINGS",
-  "SOURCE_PROVENANCE",
-  "FUNCTION_CORE",
-  "FUNCTION_CORE_UNIT",
-  "MCP_TOOL",
-  "MCP_PROTOCOL_DRY_RUN",
-  "SKILL_CONTRACT",
-  "PAGE_CONTEXT",
-  "SECRET_SAFETY",
-  "EVIDENCE_COVERAGE",
-  "PREFLIGHT",
-  "APPROVAL",
   "LIVE_VERIFICATION",
   "EXPORT_MANIFEST",
 ]);
@@ -130,10 +135,19 @@ export const FindingReasonSchema = z.enum([
   "MCP_RUNTIME_INVALID_INPUT_NOT_REJECTED",
   "MCP_RUNTIME_TIMEOUT",
   "MCP_RUNTIME_SANDBOX_VIOLATION",
+  "MCP_DOCUMENTATION_MISSING",
+  "MCP_DOCUMENTATION_CONTENT_INCOMPLETE",
+  "MCP_DOCUMENTATION_TOOL_COVERAGE_INCOMPLETE",
+  "MCP_DOCUMENTATION_CALL_CONTRACT_INCOMPLETE",
+  "MCP_DOCUMENTATION_EXAMPLES_INCOMPLETE",
   "SKILL_CONTRACT_MISMATCH",
   "SKILL_FRONTMATTER_MISMATCH",
+  "SKILL_CONTENT_INCOMPLETE",
+  "SKILL_SECTION_MISSING",
   "SKILL_TOOL_MISMATCH",
+  "SKILL_TOOL_GUIDANCE_INCOMPLETE",
   "SKILL_INPUTS_MISMATCH",
+  "SKILL_HANDOFF_MISMATCH",
   "SKILL_WORKFLOW_MISMATCH",
   "SKILL_OUTPUT_MISMATCH",
   "SKILL_FAILURE_HANDLING_MISMATCH",
@@ -141,10 +155,12 @@ export const FindingReasonSchema = z.enum([
   "SKILL_SIDE_EFFECT_MISMATCH",
   "SKILL_CONFIRMATION_MISMATCH",
   "SKILL_NO_RETRY_MISSING",
+  "SKILL_EXAMPLES_INCOMPLETE",
   "PAGE_CONTEXT_MISSING",
   "PAGE_CONTEXT_FRONTMATTER_INVALID",
   "PAGE_CONTEXT_CONTENT_INCOMPLETE",
   "PAGE_CONTEXT_TOOL_COVERAGE_INCOMPLETE",
+  "PAGE_CONTEXT_SIDE_EFFECT_INCOMPLETE",
   "SECRET_SAFETY_FAILED",
   "EVIDENCE_COVERAGE_INCOMPLETE",
   "PREFLIGHT_INCOMPLETE",
@@ -215,6 +231,13 @@ export const AnonymousEvaluationEnvelopeSchema = z
           message: "finding must reference a failed metric",
         });
       }
+      if (metric !== undefined && metric.check !== finding.check) {
+        context.addIssue({
+          code: "custom",
+          path: ["findings", index, "check"],
+          message: "finding check must match its metric",
+        });
+      }
       const key = JSON.stringify(finding);
       if (findingKeys.has(key)) {
         context.addIssue({ code: "custom", path: ["findings", index], message: "findings must be unique" });
@@ -242,6 +265,7 @@ export const IssueCodeSchema = z.enum([
   "REQUEST_CHAIN_MISMATCH",
   "MCP_TOOL_CONTRACT_MISMATCH",
   "MCP_RUNTIME_DRY_RUN_FAILED",
+  "MCP_DOCUMENTATION_INCOMPLETE",
   "SKILL_CONTRACT_MISMATCH",
   "PAGE_CONTEXT_INCOMPLETE",
   "FUNCTION_CORE_RUNTIME_FAILED",
@@ -288,21 +312,37 @@ export const PublicValidationReportSchema = z
     verdict: VerdictSchema,
     total_score: z.number().int().min(0).max(100),
     dimensions: DimensionScoresSchema,
+    metrics: z.array(PublicMetricSchema).min(1).max(100),
     gates: z.array(AnonymousGateSchema).max(30),
     findings: z.array(AnonymousFindingSchema).max(500),
     issue_codes: z.array(IssueCodeSchema).max(20),
   })
   .strict()
   .superRefine((value, context) => {
+    if (new Set(value.metrics.map((metric) => metric.id)).size !== value.metrics.length) {
+      context.addIssue({ code: "custom", path: ["metrics"], message: "metric ids must be unique" });
+    }
     if (new Set(value.gates.map((gate) => gate.id)).size !== value.gates.length) {
       context.addIssue({ code: "custom", path: ["gates"], message: "gate ids must be unique" });
     }
     if (new Set(value.issue_codes).size !== value.issue_codes.length) {
       context.addIssue({ code: "custom", path: ["issue_codes"], message: "issue codes must be unique" });
     }
+    const metrics = new Map(value.metrics.map((metric) => [metric.id, metric]));
+    value.findings.forEach((finding, index) => {
+      const metric = metrics.get(finding.metric_id);
+      if (metric === undefined || metric.passed || metric.check !== finding.check) {
+        context.addIssue({
+          code: "custom",
+          path: ["findings", index],
+          message: "finding must match one failed metric",
+        });
+      }
+    });
   });
 
 export type AnonymousMetric = z.infer<typeof AnonymousMetricSchema>;
+export type PublicMetric = z.infer<typeof PublicMetricSchema>;
 export type AnonymousGate = z.infer<typeof AnonymousGateSchema>;
 export type FindingArtifact = z.infer<typeof FindingArtifactSchema>;
 export type FindingCheck = z.infer<typeof FindingCheckSchema>;

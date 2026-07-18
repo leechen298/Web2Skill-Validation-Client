@@ -9,6 +9,7 @@ async function main(): Promise<void> {
         {
           id: "M999",
           category: "STRUCTURE",
+          check: "ARTIFACT_SET",
           passed: true,
           score: 1,
           weight: 1,
